@@ -1,5 +1,6 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import {
@@ -9,6 +10,7 @@ import {
 } from '../../core/models/campus.models';
 
 import { MockData } from '../../core/services/mock-data';
+import { FoodStoreService } from '../../core/services/food-store.service';
 
 import {
   ApiFoodOrder,
@@ -24,7 +26,7 @@ interface ManagedOrder extends FoodOrder {
   standalone: true,
   imports: [CommonModule, FormsModule],
   templateUrl: './cafeteria-orders.html',
-  styleUrl: './cafeteria-orders.scss'
+  styleUrl: './cafeteria-orders.scss',
 })
 export class CafeteriaOrders implements OnInit {
   orders: ManagedOrder[] = [];
@@ -38,11 +40,7 @@ export class CafeteriaOrders implements OnInit {
   isLoading = false;
 
   readonly statuses: OrderStatus[] = [
-    'pending',
-    'preparing',
-    'ready',
-    'completed',
-    'cancelled'
+    'pending', 'preparing', 'ready', 'completed', 'cancelled',
   ];
 
   constructor(
@@ -98,39 +96,24 @@ export class CafeteriaOrders implements OnInit {
   }
 
   get filteredOrders(): ManagedOrder[] {
-    const search = this.searchText.toLowerCase().trim();
-
-    return this.orders.filter(order => {
-      const matchesStatus =
-        this.selectedStatus === 'all' ||
-        order.status === this.selectedStatus;
-
-      const matchesSearch =
-        !search ||
-        order.id.toLowerCase().includes(search) ||
+    const search = this.searchText.trim().toLowerCase();
+    return this.orders.filter(order =>
+      (this.selectedStatus === 'all' || order.status === this.selectedStatus) &&
+      (!search || order.id.toLowerCase().includes(search) ||
         order.studentId.toLowerCase().includes(search) ||
-        order.studentName.toLowerCase().includes(search);
-
-      return matchesStatus && matchesSearch;
-    });
+        order.studentName.toLowerCase().includes(search)),
+    );
   }
 
-  get totalOrders(): number {
-    return this.orders.length;
-  }
-
+  get totalOrders(): number { return this.orders.length; }
   get pendingOrders(): number {
-    return this.orders.filter(
-      order => order.status === 'pending'
-    ).length;
+    return this.orders.filter(order => order.status === 'pending').length;
   }
-
   get activeOrders(): number {
     return this.orders.filter(
       order => order.status === 'preparing' || order.status === 'ready'
     ).length;
   }
-
   get completedRevenue(): number {
     return this.orders
       .filter(order => order.status === 'completed')

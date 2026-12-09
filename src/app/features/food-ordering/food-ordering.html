@@ -1,164 +1,157 @@
-<div class="food-page">
+<main class="store-page">
   <header class="page-heading">
-    <div>
-      <p class="eyebrow">CAMPUS CAFETERIA</p>
-      <h1>Food Ordering</h1>
-      <p class="subtitle">
-        Choose your favourite meals and place your cafeteria order.
-      </p>
-    </div>
-    <div class="cart-counter">
-      <span class="cart-icon">🛒</span>
-      <span>{{ cartCount }} items</span>
-    </div>
+    <p class="eyebrow">CAMPUS CAFETERIA</p>
+    <h1>Food Store</h1>
+    <p>Browse the menu and add your favorites to the cart.</p>
   </header>
 
+  @if (error) {
+    <p class="feedback error" role="alert">{{ error }}</p>
+  }
   @if (message) {
-    <div class="success-message">{{ message }}</div>
+    <p class="feedback success" role="status">{{ message }}</p>
   }
 
-  @if (errorMessage) {
-    <div class="error-message">{{ errorMessage }}</div>
-  }
+  <div class="store-layout">
+    <section class="catalog-section" aria-labelledby="catalog-title">
+      <div class="toolbar">
+        <label class="search-field">
+          <span>Search menu</span>
+          <input
+            type="search"
+            placeholder="Search food or category"
+            [value]="searchTerm"
+            (input)="setSearch($any($event.target).value)"
+          />
+        </label>
 
-  <section class="student-selection">
-    <label for="student">Ordering as</label>
-    <select id="student" [(ngModel)]="selectedStudentId">
-      @for (student of students; track student.id) {
-        <option [value]="student.id">
-          {{ student.fullName }} ({{ student.id }})
-        </option>
-      }
-    </select>
-  </section>
+        <label class="category-field">
+          <span>Category</span>
+          <select
+            [value]="selectedCategory"
+            (change)="setCategory($any($event.target).value)"
+          >
+            @for (category of categories; track category) {
+              <option [value]="category">{{ category }}</option>
+            }
+          </select>
+        </label>
+      </div>
 
-  <div class="ordering-layout">
-    <section class="menu-section">
       <div class="section-heading">
         <div>
-          <h2>Our Menu</h2>
-          <p>Fresh options available at the campus cafeteria.</p>
+          <h2 id="catalog-title">Menu</h2>
+          <p>Fresh picks from the campus cafeteria</p>
         </div>
+        <span class="item-count">{{ filteredItems.length }} items</span>
       </div>
 
-      <div class="food-grid">
-        @for (food of foodItems; track food.id) {
-          <article class="food-card">
-            <div class="food-icon">
-              @if (food.category === 'Drinks') {
-                🥤
-              } @else if (food.category === 'Burgers') {
-                🍔
-              } @else {
-                🥪
-              }
-            </div>
-
-            <div class="food-information">
-              <span class="food-category">{{ food.category }}</span>
-              <h3>{{ food.name }}</h3>
-              <p class="food-price">
-                {{ food.price | number:'1.2-2' }} EGP
-              </p>
-            </div>
-
-            @if (food.available) {
-              <button
-                type="button"
-                class="add-button"
-                (click)="addToCart(food)"
-              >
-                Add to cart
-              </button>
-            } @else {
-              <button type="button" class="unavailable-button" disabled>
-                Unavailable
-              </button>
-            }
-
-            @if (getQuantity(food.id) > 0) {
-              <div class="quantity-indicator">
-                In cart: {{ getQuantity(food.id) }}
+      @if (filteredItems.length === 0) {
+        <div class="empty-state">
+          <h3>No menu items found</h3>
+          <p>Try another search term or choose a different category.</p>
+        </div>
+      } @else {
+        <div class="product-grid">
+          @for (item of filteredItems; track item.id) {
+            <article class="product-card">
+              <div class="product-visual" aria-hidden="true">
+                <span>{{ item.category }}</span>
               </div>
-            }
-          </article>
-        }
-      </div>
+              <div class="product-info">
+                <div class="product-heading">
+                  <div>
+                    <p class="product-category">{{ item.category }}</p>
+                    <h3>{{ item.name }}</h3>
+                  </div>
+                  <strong class="product-price">
+                    {{ item.price | currency: 'EGP' : 'symbol' : '1.2-2' }}
+                  </strong>
+                </div>
+
+                <div class="product-actions">
+                  @if (item.available) {
+                    <span class="availability available">Available</span>
+                    <button type="button" (click)="addItem(item)">
+                      Add to cart
+                    </button>
+                  } @else {
+                    <span class="availability unavailable">Unavailable</span>
+                    <button type="button" disabled>Unavailable</button>
+                  }
+                </div>
+              </div>
+            </article>
+          }
+        </div>
+      }
     </section>
 
-    <aside class="cart-section">
-      <div class="section-heading">
+    <aside class="cart-panel" aria-labelledby="cart-title">
+      <div class="cart-heading">
         <div>
-          <h2>Your Cart</h2>
-          <p>Review your order before placing it.</p>
+          <p class="eyebrow">YOUR ORDER</p>
+          <h2 id="cart-title">Shopping cart</h2>
         </div>
+        <span class="cart-count">{{ cart.length }}</span>
       </div>
 
       @if (cart.length === 0) {
-        <div class="empty-cart">
-          <span>🛒</span>
-          <p>Your cart is empty.</p>
-          <small>Add something delicious from the menu.</small>
+        <div class="cart-empty">
+          <p>Your cart is empty</p>
+          <span>Add an item from the menu to get started.</span>
         </div>
       } @else {
-        <div class="cart-items">
-          @for (item of cart; track item.foodItem.id) {
-            <div class="cart-item">
-              <div class="cart-item-info">
-                <strong>{{ item.foodItem.name }}</strong>
-                <small>
-                  {{ item.foodItem.price | number:'1.2-2' }} EGP each
-                </small>
+        <ul class="cart-list">
+          @for (line of cart; track line.foodItem.id) {
+            <li class="cart-line">
+              <div class="cart-line-info">
+                <strong>{{ line.foodItem.name }}</strong>
+                <span>
+                  {{ line.foodItem.price | currency: 'EGP' : 'symbol' : '1.2-2' }}
+                  each
+                </span>
               </div>
 
-              <div class="quantity-controls">
-                <button
-                  type="button"
-                  (click)="removeFromCart(item.foodItem.id)"
-                  aria-label="Remove one"
-                >
-                  −
-                </button>
-                <span>{{ item.quantity }}</span>
-                <button
-                  type="button"
-                  (click)="addToCart(item.foodItem)"
-                  aria-label="Add one"
-                >
-                  +
-                </button>
+              <div class="quantity-control">
+                <label [for]="'quantity-' + line.foodItem.id">Qty</label>
+                <input
+                  [id]="'quantity-' + line.foodItem.id"
+                  type="number"
+                  min="1"
+                  step="1"
+                  [value]="line.quantity"
+                  (change)="
+                    changeQuantity(
+                      line.foodItem.id,
+                      $any($event.target).valueAsNumber
+                    )
+                  "
+                />
               </div>
 
-              <strong class="item-total">
-                {{ item.foodItem.price * item.quantity | number:'1.2-2' }}
-              </strong>
-            </div>
+              <button
+                class="remove-button"
+                type="button"
+                (click)="removeItem(line.foodItem.id)"
+                [attr.aria-label]="'Remove ' + line.foodItem.name + ' from cart'"
+              >
+                Remove
+              </button>
+            </li>
           }
-        </div>
+        </ul>
 
         <div class="cart-total">
           <span>Total</span>
-          <strong>{{ cartTotal | number:'1.2-2' }} EGP</strong>
+          <strong>{{ cartTotal | currency: 'EGP' : 'symbol' : '1.2-2' }}</strong>
         </div>
 
-        <button
-          type="button"
-          class="place-order-button"
-          [disabled]="isSubmitting || !selectedStudentId"
-          (click)="placeOrder()"
-        >
-          {{ isSubmitting ? 'Placing order...' : 'Place Order' }}
+        <button class="checkout-button" type="button" (click)="checkout()">
+          Checkout with wallet
         </button>
-
-        <button
-          type="button"
-          class="clear-button"
-          [disabled]="isSubmitting"
-          (click)="clearCart()"
-        >
-          Clear Cart
-        </button>
+        <p class="checkout-note">Payment will be deducted from your demo wallet.</p>
       }
     </aside>
   </div>
-</div>
+</main>
