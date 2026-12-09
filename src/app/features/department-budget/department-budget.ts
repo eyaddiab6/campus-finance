@@ -4,210 +4,248 @@ import {
   Component,
   ElementRef,
   OnDestroy,
+  OnInit,
   ViewChild
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Chart, registerables } from 'chart.js';
+
 import {
-  FinancialRecord,
-  FinancialRecordType
-} from '../../core/models/campus.models';
+  FinanceApiService,
+  ApiFinancialRecord
+} from '../../core/services/finance-api.service';
 
 Chart.register(...registerables);
 
+interface BudgetRecord {
+  id: string;
+  department: string;
+  type: 'income' | 'expense';
+  category: string;
+  amount: number;
+  date: string;
+  description: string;
+}
+
 @Component({
   selector: 'app-department-budget',
+  standalone: true,
   imports: [CommonModule, FormsModule],
   templateUrl: './department-budget.html',
   styleUrl: './department-budget.scss'
 })
-export class DepartmentBudget implements AfterViewInit, OnDestroy {
+export class DepartmentBudgetComponent
+  implements OnInit, AfterViewInit, OnDestroy {
+
   @ViewChild('incomeExpenseCanvas')
-  incomeExpenseCanvas!: ElementRef<HTMLCanvasElement>;
+  incomeExpenseCanvas?: ElementRef<HTMLCanvasElement>;
 
-  @ViewChild('categoryCanvas')
-  categoryCanvas!: ElementRef<HTMLCanvasElement>;
+  @ViewChild('expenseCategoryCanvas')
+  expenseCategoryCanvas?: ElementRef<HTMLCanvasElement>;
 
-  records: FinancialRecord[] = [];
+  records: BudgetRecord[] = [];
 
-  recordType: FinancialRecordType = 'income';
+  recordType: 'income' | 'expense' = 'income';
+  department = '';
   category = '';
   amount = 0;
   date = new Date().toISOString().slice(0, 10);
   description = '';
 
   selectedMonth = new Date().toISOString().slice(0, 7);
-  message = '';
-  errorMessage = '';
 
-  private readonly storageKey = 'campus-finance-budget-records';
+  successMessage = '';
+  errorMessage = '';
+  isLoading = false;
 
   private incomeExpenseChart?: Chart;
-  private categoryChart?: Chart;
+  private expenseCategoryChart?: Chart;
+  private viewReady = false;
 
-  constructor() {
+  constructor(private financeApi: FinanceApiService) {}
+
+  ngOnInit(): void {
     this.loadRecords();
   }
 
   ngAfterViewInit(): void {
+    this.viewReady = true;
     this.updateCharts();
   }
 
   ngOnDestroy(): void {
     this.incomeExpenseChart?.destroy();
-    this.categoryChart?.destroy();
+    this.expenseCategoryChart?.destroy();
   }
 
-  private loadRecords(): void {
-    const savedRecords = localStorage.getItem(this.storageKey);
+  private mapRecord(record: ApiFinancialRecord): BudgetRecord {
+    return {
+      id: String(record.id),
+      department: record.department,
+      type: record.type,
+      category: record.category,
+      amount: Number(record.amount),
+      date: record.transaction_date,
+      description: record.description
+    };
+  }
 
-    if (savedRecords) {
-      this.records = JSON.parse(savedRecords);
-      return;
-    }
+  loadRecords(): void {
+    this.isLoading = true;
+    this.errorMessage = '';
 
-    // Initial sample data to make the dashboard useful on first opening.
-    this.records = [
-      {
-        id: 'FIN-001',
-        type: 'income',
-        category: 'Tuition',
-        amount: 25000,
-        date: `${this.selectedMonth}-02`,
-        description: 'Department tuition allocation'
+    this.financeApi.getFinancialRecords().subscribe({
+      next: (data) => {
+        this.records = data.map(record => this.mapRecord(record));
+        this.isLoading = false;
+        this.updateCharts();
       },
-      {
-        id: 'FIN-002',
-        type: 'income',
-        category: 'Cafeteria',
-        amount: 8500,
-        date: `${this.selectedMonth}-05`,
-        description: 'Cafeteria sales'
-      },
-      {
-        id: 'FIN-003',
-        type: 'expense',
-        category: 'Equipment',
-        amount: 4200,
-        date: `${this.selectedMonth}-08`,
-        description: 'Computer equipment'
-      },
-      {
-        id: 'FIN-004',
-        type: 'expense',
-        category: 'Maintenance',
-        amount: 1800,
-        date: `${this.selectedMonth}-10`,
-        description: 'Department maintenance'
-      },
-      {
-        id: 'FIN-005',
-        type: 'expense',
-        category: 'Supplies',
-        amount: 950,
-        date: `${this.selectedMonth}-12`,
-        description: 'Office supplies'
+      error: (error) => {
+        console.error('Could not load financial records:', error);
+
+        this.errorMessage =
+          error.error?.message ??
+          'Could not load financial records. Check that the Laravel server is running.';
+
+        this.isLoading = false;
       }
-    ];
-
-    this.saveRecords();
+    });
   }
 
-  get filteredRecords(): FinancialRecord[] {
+  get filteredRecords(): BudgetRecord[] {
     return this.records
-      .filter(record =>
-        !this.selectedMonth ||
-        record.date.startsWith(this.selectedMonth)
-      )
+      .filter(record => record.date.startsWith(this.selectedMonth))
       .sort((a, b) => b.date.localeCompare(a.date));
   }
 
   get totalIncome(): number {
     return this.filteredRecords
       .filter(record => record.type === 'income')
-      .reduce((sum, record) => sum + record.amount, 0);
+      .reduce((total, record) => total + record.amount, 0);
   }
 
   get totalExpenses(): number {
     return this.filteredRecords
       .filter(record => record.type === 'expense')
-      .reduce((sum, record) => sum + record.amount, 0);
+      .reduce((total, record) => total + record.amount, 0);
   }
 
-  get remainingBalance(): number {
+  get balance(): number {
     return this.totalIncome - this.totalExpenses;
   }
 
   get incomeCount(): number {
-    return this.filteredRecords.filter(
-      record => record.type === 'income'
-    ).length;
+    return this.filteredRecords
+      .filter(record => record.type === 'income').length;
   }
 
   get expenseCount(): number {
-    return this.filteredRecords.filter(
-      record => record.type === 'expense'
-    ).length;
+    return this.filteredRecords
+      .filter(record => record.type === 'expense').length;
   }
 
   addRecord(): void {
+    this.successMessage = '';
+    this.errorMessage = '';
+
+    if (!this.department.trim()) {
+      this.errorMessage = 'Please enter a department.';
+      return;
+    }
+
     if (!this.category.trim()) {
       this.errorMessage = 'Please enter a category.';
-      this.message = '';
-      return;
-    }
-
-    if (!Number.isFinite(this.amount) || this.amount <= 0) {
-      this.errorMessage = 'Please enter an amount greater than zero.';
-      this.message = '';
-      return;
-    }
-
-    if (!this.date) {
-      this.errorMessage = 'Please select a date.';
-      this.message = '';
       return;
     }
 
     if (!this.description.trim()) {
       this.errorMessage = 'Please enter a description.';
-      this.message = '';
       return;
     }
 
-    const newRecord: FinancialRecord = {
-      id: `FIN-${Date.now()}`,
+    if (
+      !this.date ||
+      !Number.isFinite(Number(this.amount)) ||
+      Number(this.amount) <= 0
+    ) {
+      this.errorMessage =
+        'Please enter a valid date and an amount greater than zero.';
+      return;
+    }
+
+    this.isLoading = true;
+
+    this.financeApi.createFinancialRecord({
+      department: this.department.trim(),
       type: this.recordType,
       category: this.category.trim(),
+      description: this.description.trim(),
       amount: Number(this.amount),
-      date: this.date,
-      description: this.description.trim()
-    };
+      transaction_date: this.date
+    }).subscribe({
+      next: (response) => {
+        // Laravel returns the created record inside response.record.
+        const createdRecord = this.mapRecord(response.record);
 
-    this.records.unshift(newRecord);
-    this.saveRecords();
+        this.records = [createdRecord, ...this.records];
 
-    this.category = '';
-    this.amount = 0;
-    this.description = '';
+        this.department = '';
+        this.category = '';
+        this.amount = 0;
+        this.description = '';
+        this.date = new Date().toISOString().slice(0, 10);
 
-    this.message = 'Financial record added successfully.';
-    this.errorMessage = '';
+        this.successMessage =
+          response.message || 'Financial record added successfully.';
 
-    this.updateCharts();
+        this.errorMessage = '';
+        this.isLoading = false;
+        this.updateCharts();
+      },
+      error: (error) => {
+        console.error('Could not add financial record:', error);
+
+        this.errorMessage =
+          error.error?.message ??
+          'Could not add the record. Please check your information and try again.';
+
+        this.isLoading = false;
+      }
+    });
   }
 
-  deleteRecord(recordId: string): void {
-    this.records = this.records.filter(
-      record => record.id !== recordId
-    );
-
-    this.saveRecords();
-    this.updateCharts();
-
-    this.message = 'Financial record deleted successfully.';
+  deleteRecord(id: string): void {
+    this.successMessage = '';
     this.errorMessage = '';
+
+    if (!confirm('Are you sure you want to delete this financial record?')) {
+      return;
+    }
+
+    this.isLoading = true;
+
+    this.financeApi.deleteFinancialRecord(id).subscribe({
+      next: (response) => {
+        this.records = this.records.filter(record => record.id !== id);
+
+        this.successMessage =
+          response.message || 'Financial record deleted successfully.';
+
+        this.errorMessage = '';
+        this.isLoading = false;
+        this.updateCharts();
+      },
+      error: (error) => {
+        console.error('Could not delete financial record:', error);
+
+        this.errorMessage =
+          error.error?.message ??
+          'Could not delete this record. Please try again.';
+
+        this.isLoading = false;
+      }
+    });
   }
 
   changeMonth(): void {
@@ -216,13 +254,10 @@ export class DepartmentBudget implements AfterViewInit, OnDestroy {
 
   downloadReport(): void {
     const report = {
-      department: 'Campus Finance',
-      reportType: 'Department Budget Report',
-      month: this.selectedMonth || 'All months',
-      generatedAt: new Date().toISOString(),
-      totalIncome: this.totalIncome,
-      totalExpenses: this.totalExpenses,
-      remainingBalance: this.remainingBalance,
+      month: this.selectedMonth,
+      total_income: this.totalIncome,
+      total_expenses: this.totalExpenses,
+      net_balance: this.balance,
       records: this.filteredRecords
     };
 
@@ -235,92 +270,83 @@ export class DepartmentBudget implements AfterViewInit, OnDestroy {
     const link = document.createElement('a');
 
     link.href = url;
-    link.download = `department-budget-${this.selectedMonth || 'all'}.json`;
+    link.download = `department-budget-${this.selectedMonth}.json`;
     link.click();
 
     URL.revokeObjectURL(url);
   }
 
-  private saveRecords(): void {
-    localStorage.setItem(
-      this.storageKey,
-      JSON.stringify(this.records)
-    );
+  private updateCharts(): void {
+    if (!this.viewReady) {
+      return;
+    }
+
+    this.updateIncomeExpenseChart();
+    this.updateExpenseCategoryChart();
   }
 
-  private updateCharts(): void {
-    if (!this.incomeExpenseCanvas || !this.categoryCanvas) {
+  private updateIncomeExpenseChart(): void {
+    const canvas = this.incomeExpenseCanvas?.nativeElement;
+
+    if (!canvas) {
       return;
     }
 
     this.incomeExpenseChart?.destroy();
-    this.categoryChart?.destroy();
 
-    this.incomeExpenseChart = new Chart(
-      this.incomeExpenseCanvas.nativeElement,
-      {
-        type: 'doughnut',
-        data: {
-          labels: ['Income', 'Expenses'],
-          datasets: [{
-            data: [this.totalIncome, this.totalExpenses],
-            backgroundColor: ['#258b69', '#e16b62'],
-            borderWidth: 0
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: {
-              position: 'bottom'
-            }
-          }
-        }
+    this.incomeExpenseChart = new Chart(canvas, {
+      type: 'doughnut',
+      data: {
+        labels: ['Income', 'Expenses'],
+        datasets: [{
+          data: [this.totalIncome, this.totalExpenses]
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false
       }
-    );
+    });
+  }
 
-    const expenseRecords = this.filteredRecords.filter(
+  private updateExpenseCategoryChart(): void {
+    const canvas = this.expenseCategoryCanvas?.nativeElement;
+
+    if (!canvas) {
+      return;
+    }
+
+    this.expenseCategoryChart?.destroy();
+
+    const expenses = this.filteredRecords.filter(
       record => record.type === 'expense'
     );
 
-    const categoryTotals = new Map<string, number>();
+    const totalsByCategory: { [category: string]: number } = {};
 
-    expenseRecords.forEach(record => {
-      categoryTotals.set(
-        record.category,
-        (categoryTotals.get(record.category) ?? 0) + record.amount
-      );
+    expenses.forEach(record => {
+      totalsByCategory[record.category] =
+        (totalsByCategory[record.category] || 0) + record.amount;
     });
 
-    this.categoryChart = new Chart(
-      this.categoryCanvas.nativeElement,
-      {
-        type: 'bar',
-        data: {
-          labels: Array.from(categoryTotals.keys()),
-          datasets: [{
-            label: 'Expenses (EGP)',
-            data: Array.from(categoryTotals.values()),
-            backgroundColor: '#315b91',
-            borderRadius: 6
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: {
-              display: false
-            }
-          },
-          scales: {
-            y: {
-              beginAtZero: true
-            }
+    this.expenseCategoryChart = new Chart(canvas, {
+      type: 'bar',
+      data: {
+        labels: Object.keys(totalsByCategory),
+        datasets: [{
+          label: 'Expenses (EGP)',
+          data: Object.values(totalsByCategory)
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          y: {
+            beginAtZero: true
           }
         }
       }
-    );
+    });
   }
 }

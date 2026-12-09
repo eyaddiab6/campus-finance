@@ -1,3 +1,4 @@
+
 import { Routes } from '@angular/router';
 import { authGuard, roleGuard } from './core/guards/auth.guard';
 
@@ -82,7 +83,7 @@ export const routes: Routes = [
     data: { roles: ['admin', 'accounting'] },
     loadComponent: () =>
       import('./features/department-budget/department-budget')
-        .then(m => m.DepartmentBudget),
+        .then(m => m.DepartmentBudgetComponent),
   },
   {
     path: 'cafeteria-orders',
@@ -93,6 +94,8 @@ export const routes: Routes = [
       import('./features/cafeteria-orders/cafeteria-orders')
         .then(m => m.CafeteriaOrders),
   },
+
+  // Redirect unknown routes to Home
   {
     path: '**',
     redirectTo: '',
