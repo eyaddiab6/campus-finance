@@ -1,9 +1,12 @@
-
-import { Component } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Employee, PayrollRecord } from '../../core/models/campus.models';
-import { MockData } from '../../core/services/mock-data';
+import {
+  FinanceApiService,
+  ApiEmployee,
+  ApiPayrollRecord
+} from '../../core/services/finance-api.service';
 
 interface PayrollEntry extends PayrollRecord {
   status: 'pending' | 'paid';
@@ -15,7 +18,7 @@ interface PayrollEntry extends PayrollRecord {
   templateUrl: './payroll.html',
   styleUrl: './payroll.scss',
 })
-export class Payroll {
+export class Payroll implements OnInit {
   employees: Employee[] = [];
   records: PayrollEntry[] = [];
 
@@ -29,31 +32,71 @@ export class Payroll {
   filterMonth = new Date().toISOString().slice(0, 7);
   message = '';
   errorMessage = '';
+  loading = false;
 
-  private readonly employeeStorageKey =
-    'campus-finance-payroll-employees';
+  constructor(private financeApi: FinanceApiService) {}
 
-  private readonly recordsStorageKey =
-    'campus-finance-payroll-records';
-
-  constructor(private mockData: MockData) {
+  ngOnInit(): void {
     this.loadData();
   }
 
   private loadData(): void {
-    const savedEmployees = localStorage.getItem(this.employeeStorageKey);
-    const savedRecords = localStorage.getItem(this.recordsStorageKey);
+    this.loading = true;
+    this.errorMessage = '';
 
-    this.employees = savedEmployees
-      ? JSON.parse(savedEmployees)
-      : this.mockData.employees.map(employee => ({ ...employee }));
+    this.financeApi.getEmployees().subscribe({
+      next: (data: ApiEmployee[]) => {
+        this.employees = data.map(employee => ({
+          id: String(employee.id),
+          fullName: employee.full_name,
+          baseSalary: Number(employee.base_salary)
+        }));
 
-    this.records = savedRecords ? JSON.parse(savedRecords) : [];
+        if (this.employees.length > 0) {
+          const selected = this.employees.find(
+            employee => employee.id === this.selectedEmployeeId
+          ) ?? this.employees[0];
 
-    if (this.employees.length > 0) {
-      this.selectedEmployeeId = this.employees[0].id;
-      this.newBaseSalary = this.employees[0].baseSalary;
-    }
+          this.selectedEmployeeId = selected.id;
+          this.newBaseSalary = selected.baseSalary;
+        }
+
+        this.loadPayrollRecords();
+      },
+      error: error => {
+        this.loading = false;
+        this.errorMessage =
+          error.error?.message ?? 'Could not load employees from the server.';
+      }
+    });
+  }
+
+  private loadPayrollRecords(): void {
+    this.financeApi.getPayrollRecords().subscribe({
+      next: (data: ApiPayrollRecord[]) => {
+        this.records = data.map(record => this.mapPayrollRecord(record));
+        this.loading = false;
+      },
+      error: error => {
+        this.loading = false;
+        this.errorMessage =
+          error.error?.message ?? 'Could not load payroll records.';
+      }
+    });
+  }
+
+  private mapPayrollRecord(record: ApiPayrollRecord): PayrollEntry {
+    const month = String(record.payroll_month).padStart(2, '0');
+
+    return {
+      id: String(record.id),
+      employeeId: String(record.employee_id),
+      month: `${record.payroll_year}-${month}`,
+      shiftAllowance: Number(record.allowances),
+      deductions: Number(record.deductions),
+      netSalary: Number(record.net_salary),
+      status: record.payment_status
+    };
   }
 
   get selectedEmployee(): Employee | undefined {
@@ -137,11 +180,20 @@ export class Payroll {
       return;
     }
 
-    employee.baseSalary = Number(this.newBaseSalary);
-    this.saveEmployees();
-
-    this.message = 'Base salary updated successfully.';
-    this.errorMessage = '';
+    this.financeApi.updateEmployee(employee.id, {
+      base_salary: Number(this.newBaseSalary)
+    }).subscribe({
+      next: () => {
+        employee.baseSalary = Number(this.newBaseSalary);
+        this.message = 'Base salary updated successfully.';
+        this.errorMessage = '';
+      },
+      error: error => {
+        this.errorMessage =
+          error.error?.message ?? 'Could not update the employee salary.';
+        this.message = '';
+      }
+    });
   }
 
   generatePayroll(): void {
@@ -177,45 +229,50 @@ export class Payroll {
       return;
     }
 
-    const existingRecord = this.records.find(
-      record =>
-        record.employeeId === employee.id &&
-        record.month === this.selectedMonth
-    );
+    const [year, month] = this.selectedMonth.split('-').map(Number);
 
-    if (existingRecord) {
-      this.errorMessage =
-        'Payroll for this employee and month already exists.';
-      return;
-    }
-
-    const record: PayrollEntry = {
-      id: `PAY-${Date.now()}`,
-      employeeId: employee.id,
-      month: this.selectedMonth,
-      shiftAllowance: Number(this.allowance),
+    this.financeApi.createPayroll({
+      employee_id: Number(employee.id),
+      payroll_month: month,
+      payroll_year: year,
+      allowances: Number(this.allowance),
       deductions: Number(this.deductions),
-      netSalary,
-      status: 'pending',
-    };
+      payment_status: 'pending'
+    }).subscribe({
+      next: () => {
+        this.allowance = 0;
+        this.deductions = 0;
+        this.filterMonth = this.selectedMonth;
 
-    this.records.push(record);
-    this.saveRecords();
+        this.message = 'Payroll generated successfully.';
+        this.errorMessage = '';
 
-    this.allowance = 0;
-    this.deductions = 0;
-    this.filterMonth = this.selectedMonth;
-
-    this.message = 'Payroll generated successfully.';
-    this.errorMessage = '';
+        this.loadPayrollRecords();
+      },
+      error: error => {
+        this.errorMessage =
+          error.error?.message ??
+          'Could not generate payroll. Check the employee and selected month.';
+        this.message = '';
+      }
+    });
   }
 
   markAsPaid(record: PayrollEntry): void {
-    record.status = 'paid';
-    this.saveRecords();
-
-    this.message = 'Payroll marked as paid.';
-    this.errorMessage = '';
+    this.financeApi.updatePayroll(record.id, {
+      payment_status: 'paid'
+    }).subscribe({
+      next: () => {
+        record.status = 'paid';
+        this.message = 'Payroll marked as paid.';
+        this.errorMessage = '';
+      },
+      error: error => {
+        this.errorMessage =
+          error.error?.message ?? 'Could not update the payment status.';
+        this.message = '';
+      }
+    });
   }
 
   getEmployeeName(employeeId: string): string {
@@ -229,55 +286,32 @@ export class Payroll {
       return;
     }
 
-    const monthlyRecords = this.records
-      .filter(record => record.month === this.filterMonth)
-      .map(record => ({
-        ...record,
-        employeeName: this.getEmployeeName(record.employeeId),
-      }));
+    const [year, month] = this.filterMonth.split('-').map(Number);
 
-    const report = {
-      department: 'Campus Finance',
-      reportType: 'Monthly Payroll Report',
-      month: this.filterMonth,
-      generatedAt: new Date().toISOString(),
-      totalEmployees: monthlyRecords.length,
-      totalPayroll: monthlyRecords.reduce(
-        (sum, record) => sum + record.netSalary,
-        0
-      ),
-      records: monthlyRecords,
-    };
+    this.financeApi.getPayrollReport(year, month).subscribe({
+      next: report => {
+        const blob = new Blob(
+          [JSON.stringify(report, null, 2)],
+          { type: 'application/json' }
+        );
 
-    const blob = new Blob(
-      [JSON.stringify(report, null, 2)],
-      { type: 'application/json' }
-    );
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
 
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
+        link.href = url;
+        link.download = `payroll-report-${this.filterMonth}.json`;
+        link.click();
 
-    link.href = url;
-    link.download = `payroll-report-${this.filterMonth}.json`;
-    link.click();
+        URL.revokeObjectURL(url);
 
-    URL.revokeObjectURL(url);
-
-    this.message = 'Monthly JSON report downloaded.';
-    this.errorMessage = '';
-  }
-
-  private saveEmployees(): void {
-    localStorage.setItem(
-      this.employeeStorageKey,
-      JSON.stringify(this.employees)
-    );
-  }
-
-  private saveRecords(): void {
-    localStorage.setItem(
-      this.recordsStorageKey,
-      JSON.stringify(this.records)
-    );
+        this.message = 'Monthly JSON report downloaded.';
+        this.errorMessage = '';
+      },
+      error: error => {
+        this.errorMessage =
+          error.error?.message ?? 'Could not download the monthly report.';
+        this.message = '';
+      }
+    });
   }
 }

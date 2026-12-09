@@ -1,4 +1,3 @@
-
 <div class="budget-page">
   <div class="page-heading">
     <div>
@@ -9,17 +8,25 @@
       </p>
     </div>
 
-    <button class="report-button" (click)="downloadReport()">
+    <button
+      type="button"
+      class="report-button"
+      (click)="downloadReport()"
+    >
       Download JSON Report
     </button>
   </div>
 
-  @if (message) {
-    <div class="success-message">{{ message }}</div>
+  @if (successMessage) {
+    <div class="success-message">{{ successMessage }}</div>
   }
 
   @if (errorMessage) {
     <div class="error-message">{{ errorMessage }}</div>
+  }
+
+  @if (isLoading) {
+    <p>Loading financial records...</p>
   }
 
   <section class="summary-grid">
@@ -37,7 +44,7 @@
 
     <div class="summary-card balance-card">
       <span>Remaining Balance</span>
-      <strong>{{ remainingBalance | number:'1.2-2' }} EGP</strong>
+      <strong>{{ balance | number:'1.2-2' }} EGP</strong>
       <small>Income minus expenses</small>
     </div>
   </section>
@@ -60,11 +67,20 @@
       </label>
 
       <label>
+        Department
+        <input
+          type="text"
+          [(ngModel)]="department"
+          placeholder="e.g. Cafeteria, Finance"
+        />
+      </label>
+
+      <label>
         Category
         <input
           type="text"
           [(ngModel)]="category"
-          placeholder="e.g. Equipment, Tuition"
+          placeholder="e.g. Equipment, Food Sales"
         />
       </label>
 
@@ -92,7 +108,11 @@
         />
       </label>
 
-      <button class="primary-button" (click)="addRecord()">
+      <button
+        type="button"
+        class="primary-button"
+        (click)="addRecord()"
+      >
         Add Record
       </button>
     </div>
@@ -121,7 +141,7 @@
       </div>
 
       <div class="chart-container">
-        <canvas #categoryCanvas></canvas>
+        <canvas #expenseCategoryCanvas></canvas>
       </div>
     </div>
   </section>
@@ -148,6 +168,7 @@
         <thead>
           <tr>
             <th>Date</th>
+            <th>Department</th>
             <th>Category</th>
             <th>Description</th>
             <th>Type</th>
@@ -160,8 +181,10 @@
           @for (record of filteredRecords; track record.id) {
             <tr>
               <td>{{ record.date }}</td>
+              <td>{{ record.department }}</td>
               <td><strong>{{ record.category }}</strong></td>
               <td>{{ record.description }}</td>
+
               <td>
                 <span
                   class="record-type"
@@ -171,6 +194,7 @@
                   {{ record.type }}
                 </span>
               </td>
+
               <td
                 class="amount"
                 [class.income-text]="record.type === 'income'"
@@ -179,8 +203,10 @@
                 {{ record.type === 'income' ? '+' : '-' }}
                 {{ record.amount | number:'1.2-2' }} EGP
               </td>
+
               <td>
                 <button
+                  type="button"
                   class="delete-button"
                   (click)="deleteRecord(record.id)"
                 >
@@ -190,7 +216,7 @@
             </tr>
           } @empty {
             <tr>
-              <td colspan="6" class="empty-message">
+              <td colspan="7" class="empty-message">
                 No financial records found for this month.
               </td>
             </tr>

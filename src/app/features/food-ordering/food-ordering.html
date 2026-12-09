@@ -1,1 +1,164 @@
-<p>food-ordering works!</p>
+<div class="food-page">
+  <header class="page-heading">
+    <div>
+      <p class="eyebrow">CAMPUS CAFETERIA</p>
+      <h1>Food Ordering</h1>
+      <p class="subtitle">
+        Choose your favourite meals and place your cafeteria order.
+      </p>
+    </div>
+    <div class="cart-counter">
+      <span class="cart-icon">🛒</span>
+      <span>{{ cartCount }} items</span>
+    </div>
+  </header>
+
+  @if (message) {
+    <div class="success-message">{{ message }}</div>
+  }
+
+  @if (errorMessage) {
+    <div class="error-message">{{ errorMessage }}</div>
+  }
+
+  <section class="student-selection">
+    <label for="student">Ordering as</label>
+    <select id="student" [(ngModel)]="selectedStudentId">
+      @for (student of students; track student.id) {
+        <option [value]="student.id">
+          {{ student.fullName }} ({{ student.id }})
+        </option>
+      }
+    </select>
+  </section>
+
+  <div class="ordering-layout">
+    <section class="menu-section">
+      <div class="section-heading">
+        <div>
+          <h2>Our Menu</h2>
+          <p>Fresh options available at the campus cafeteria.</p>
+        </div>
+      </div>
+
+      <div class="food-grid">
+        @for (food of foodItems; track food.id) {
+          <article class="food-card">
+            <div class="food-icon">
+              @if (food.category === 'Drinks') {
+                🥤
+              } @else if (food.category === 'Burgers') {
+                🍔
+              } @else {
+                🥪
+              }
+            </div>
+
+            <div class="food-information">
+              <span class="food-category">{{ food.category }}</span>
+              <h3>{{ food.name }}</h3>
+              <p class="food-price">
+                {{ food.price | number:'1.2-2' }} EGP
+              </p>
+            </div>
+
+            @if (food.available) {
+              <button
+                type="button"
+                class="add-button"
+                (click)="addToCart(food)"
+              >
+                Add to cart
+              </button>
+            } @else {
+              <button type="button" class="unavailable-button" disabled>
+                Unavailable
+              </button>
+            }
+
+            @if (getQuantity(food.id) > 0) {
+              <div class="quantity-indicator">
+                In cart: {{ getQuantity(food.id) }}
+              </div>
+            }
+          </article>
+        }
+      </div>
+    </section>
+
+    <aside class="cart-section">
+      <div class="section-heading">
+        <div>
+          <h2>Your Cart</h2>
+          <p>Review your order before placing it.</p>
+        </div>
+      </div>
+
+      @if (cart.length === 0) {
+        <div class="empty-cart">
+          <span>🛒</span>
+          <p>Your cart is empty.</p>
+          <small>Add something delicious from the menu.</small>
+        </div>
+      } @else {
+        <div class="cart-items">
+          @for (item of cart; track item.foodItem.id) {
+            <div class="cart-item">
+              <div class="cart-item-info">
+                <strong>{{ item.foodItem.name }}</strong>
+                <small>
+                  {{ item.foodItem.price | number:'1.2-2' }} EGP each
+                </small>
+              </div>
+
+              <div class="quantity-controls">
+                <button
+                  type="button"
+                  (click)="removeFromCart(item.foodItem.id)"
+                  aria-label="Remove one"
+                >
+                  −
+                </button>
+                <span>{{ item.quantity }}</span>
+                <button
+                  type="button"
+                  (click)="addToCart(item.foodItem)"
+                  aria-label="Add one"
+                >
+                  +
+                </button>
+              </div>
+
+              <strong class="item-total">
+                {{ item.foodItem.price * item.quantity | number:'1.2-2' }}
+              </strong>
+            </div>
+          }
+        </div>
+
+        <div class="cart-total">
+          <span>Total</span>
+          <strong>{{ cartTotal | number:'1.2-2' }} EGP</strong>
+        </div>
+
+        <button
+          type="button"
+          class="place-order-button"
+          [disabled]="isSubmitting || !selectedStudentId"
+          (click)="placeOrder()"
+        >
+          {{ isSubmitting ? 'Placing order...' : 'Place Order' }}
+        </button>
+
+        <button
+          type="button"
+          class="clear-button"
+          [disabled]="isSubmitting"
+          (click)="clearCart()"
+        >
+          Clear Cart
+        </button>
+      }
+    </aside>
+  </div>
+</div>

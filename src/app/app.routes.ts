@@ -1,3 +1,4 @@
+
 import { Routes } from '@angular/router';
 
 export const routes: Routes = [
@@ -68,7 +69,7 @@ export const routes: Routes = [
     title: 'Department Budget',
     loadComponent: () =>
       import('./features/department-budget/department-budget')
-        .then(m => m.DepartmentBudget),
+        .then(m => m.DepartmentBudgetComponent),
   },
   {
     path: 'cafeteria-orders',
@@ -77,6 +78,8 @@ export const routes: Routes = [
       import('./features/cafeteria-orders/cafeteria-orders')
         .then(m => m.CafeteriaOrders),
   },
+
+  // Redirect unknown routes to Home
   {
     path: '**',
     redirectTo: '',

@@ -1,13 +1,19 @@
-
-import { Component } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+
 import {
-  FoodOrder,
   FoodItem,
+  FoodOrder,
   OrderStatus
 } from '../../core/models/campus.models';
+
 import { MockData } from '../../core/services/mock-data';
+
+import {
+  ApiFoodOrder,
+  FinanceApiService
+} from '../../core/services/finance-api.service';
 
 interface ManagedOrder extends FoodOrder {
   studentName: string;
@@ -15,19 +21,21 @@ interface ManagedOrder extends FoodOrder {
 
 @Component({
   selector: 'app-cafeteria-orders',
+  standalone: true,
   imports: [CommonModule, FormsModule],
   templateUrl: './cafeteria-orders.html',
   styleUrl: './cafeteria-orders.scss'
 })
-export class CafeteriaOrders {
+export class CafeteriaOrders implements OnInit {
   orders: ManagedOrder[] = [];
   foodItems: FoodItem[] = [];
 
   searchText = '';
   selectedStatus = 'all';
-  message = '';
 
-  private readonly storageKey = 'campus-finance-cafeteria-orders';
+  message = '';
+  errorMessage = '';
+  isLoading = false;
 
   readonly statuses: OrderStatus[] = [
     'pending',
@@ -37,68 +45,56 @@ export class CafeteriaOrders {
     'cancelled'
   ];
 
-  constructor(private mockData: MockData) {
+  constructor(
+    private mockData: MockData,
+    private financeApi: FinanceApiService
+  ) {
     this.foodItems = [...this.mockData.foodItems];
+  }
+
+  ngOnInit(): void {
     this.loadOrders();
   }
 
-  private loadOrders(): void {
-    const savedOrders = localStorage.getItem(this.storageKey);
+  private mapOrder(order: ApiFoodOrder): ManagedOrder {
+    const student = this.mockData.users.find(
+      user => user.id === order.student_id
+    );
 
-    if (savedOrders) {
-      this.orders = JSON.parse(savedOrders);
-      return;
-    }
+    return {
+      id: String(order.id),
+      studentId: order.student_id,
+      studentName: student?.fullName ?? `Student ${order.student_id}`,
+      items: order.items.map(item => ({
+        foodItemId: item.food_item_id,
+        quantity: Number(item.quantity),
+        unitPrice: Number(item.unit_price)
+      })),
+      totalAmount: Number(order.total_amount),
+      status: order.status,
+      createdAt: order.created_at
+    };
+  }
 
-    this.orders = [
-      {
-        id: 'ORD-001',
-        studentId: 'STU001',
-        studentName: 'Ahmed Mohamed',
-        items: [
-          { foodItemId: 'FOOD001', quantity: 2, unitPrice: 85 }
-        ],
-        totalAmount: 170,
-        status: 'pending',
-        createdAt: new Date().toISOString()
+  loadOrders(): void {
+    this.isLoading = true;
+    this.errorMessage = '';
+
+    this.financeApi.getFoodOrders().subscribe({
+      next: data => {
+        this.orders = data.map(order => this.mapOrder(order));
+        this.isLoading = false;
       },
-      {
-        id: 'ORD-002',
-        studentId: 'STU002',
-        studentName: 'Sara Hassan',
-        items: [
-          { foodItemId: 'FOOD002', quantity: 1, unitPrice: 120 },
-          { foodItemId: 'FOOD003', quantity: 2, unitPrice: 40 }
-        ],
-        totalAmount: 200,
-        status: 'preparing',
-        createdAt: new Date(Date.now() - 3600000).toISOString()
-      },
-      {
-        id: 'ORD-003',
-        studentId: 'STU003',
-        studentName: 'Omar Ali',
-        items: [
-          { foodItemId: 'FOOD003', quantity: 1, unitPrice: 40 }
-        ],
-        totalAmount: 40,
-        status: 'completed',
-        createdAt: new Date(Date.now() - 7200000).toISOString()
-      },
-      {
-        id: 'ORD-004',
-        studentId: 'STU001',
-        studentName: 'Ahmed Mohamed',
-        items: [
-          { foodItemId: 'FOOD002', quantity: 1, unitPrice: 120 }
-        ],
-        totalAmount: 120,
-        status: 'cancelled',
-        createdAt: new Date(Date.now() - 86400000).toISOString()
+      error: error => {
+        console.error('Could not load cafeteria orders:', error);
+
+        this.errorMessage =
+          error.error?.message ??
+          'Could not load orders. Check that the Laravel server is running.';
+
+        this.isLoading = false;
       }
-    ];
-
-    this.saveOrders();
+    });
   }
 
   get filteredOrders(): ManagedOrder[] {
@@ -131,63 +127,32 @@ export class CafeteriaOrders {
 
   get activeOrders(): number {
     return this.orders.filter(
-      order =>
-        order.status === 'preparing' ||
-        order.status === 'ready'
+      order => order.status === 'preparing' || order.status === 'ready'
     ).length;
   }
 
   get completedRevenue(): number {
     return this.orders
       .filter(order => order.status === 'completed')
-      .reduce((sum, order) => sum + order.totalAmount, 0);
+      .reduce((total, order) => total + order.totalAmount, 0);
   }
 
   getFoodName(foodItemId: string): string {
-    return this.foodItems.find(item => item.id === foodItemId)?.name
-      ?? foodItemId;
+    return this.foodItems.find(
+      item => item.id === foodItemId
+    )?.name ?? foodItemId;
   }
 
   getOrderItems(order: ManagedOrder): string {
-    return order.items.map(item =>
-      `${this.getFoodName(item.foodItemId)} × ${item.quantity}`
-    ).join(', ');
-  }
-
-  updateStatus(order: ManagedOrder, status: OrderStatus): void {
-    if (order.status === 'completed' || order.status === 'cancelled') {
-      return;
-    }
-
-    if (
-      status === 'pending' ||
-      (order.status === 'ready' && status === 'preparing')
-    ) {
-      return;
-    }
-
-    order.status = status;
-    this.saveOrders();
-
-    this.message = `Order ${order.id} updated to ${status}.`;
-  }
-
-  cancelOrder(order: ManagedOrder): void {
-    if (
-      order.status === 'completed' ||
-      order.status === 'cancelled'
-    ) {
-      return;
-    }
-
-    order.status = 'cancelled';
-    this.saveOrders();
-
-    this.message = `Order ${order.id} cancelled successfully.`;
+    return order.items
+      .map(item =>
+        `${this.getFoodName(item.foodItemId)} × ${item.quantity}`
+      )
+      .join(', ');
   }
 
   getNextStatus(status: OrderStatus): OrderStatus | null {
-    const nextStatuses: Record<string, OrderStatus | null> = {
+    const nextStatuses: Record<OrderStatus, OrderStatus | null> = {
       pending: 'preparing',
       preparing: 'ready',
       ready: 'completed',
@@ -198,10 +163,54 @@ export class CafeteriaOrders {
     return nextStatuses[status];
   }
 
-  private saveOrders(): void {
-    localStorage.setItem(
-      this.storageKey,
-      JSON.stringify(this.orders)
-    );
+  updateStatus(order: ManagedOrder, nextStatus: OrderStatus): void {
+    this.message = '';
+    this.errorMessage = '';
+
+    if (!this.getNextStatus(order.status)) {
+      return;
+    }
+
+    this.isLoading = true;
+
+    this.financeApi.updateFoodOrderStatus(
+      order.id,
+      nextStatus
+    ).subscribe({
+      next: response => {
+        const updatedOrder = this.mapOrder(response.order);
+
+        this.orders = this.orders.map(item =>
+          item.id === order.id ? updatedOrder : item
+        );
+
+        this.message = response.message;
+        this.isLoading = false;
+      },
+      error: error => {
+        console.error('Could not update order status:', error);
+
+        this.errorMessage =
+          error.error?.message ??
+          'Could not update this order. Please try again.';
+
+        this.isLoading = false;
+      }
+    });
+  }
+
+  cancelOrder(order: ManagedOrder): void {
+    if (
+      order.status === 'completed' ||
+      order.status === 'cancelled'
+    ) {
+      return;
+    }
+
+    if (!confirm(`Are you sure you want to cancel order #${order.id}?`)) {
+      return;
+    }
+
+    this.updateStatus(order, 'cancelled');
   }
 }
