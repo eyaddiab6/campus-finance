@@ -27,10 +27,7 @@
 
         <label class="category-field">
           <span>Category</span>
-          <select
-            [value]="selectedCategory"
-            (change)="setCategory($any($event.target).value)"
-          >
+          <select [value]="selectedCategory" (change)="setCategory($any($event.target).value)">
             @for (category of categories; track category) {
               <option [value]="category">{{ category }}</option>
             }
@@ -72,9 +69,7 @@
                 <div class="product-actions">
                   @if (item.available) {
                     <span class="availability available">Available</span>
-                    <button type="button" (click)="addItem(item)">
-                      Add to cart
-                    </button>
+                    <button type="button" (click)="addItem(item)">Add to cart</button>
                   } @else {
                     <span class="availability unavailable">Unavailable</span>
                     <button type="button" disabled>Unavailable</button>
@@ -121,12 +116,7 @@
                   min="1"
                   step="1"
                   [value]="line.quantity"
-                  (change)="
-                    changeQuantity(
-                      line.foodItem.id,
-                      $any($event.target).valueAsNumber
-                    )
-                  "
+                  (change)="changeQuantity(line.foodItem.id, $any($event.target).valueAsNumber)"
                 />
               </div>
 
@@ -147,11 +137,29 @@
           <strong>{{ cartTotal | currency: 'EGP' : 'symbol' : '1.2-2' }}</strong>
         </div>
 
-        <button class="checkout-button" type="button" (click)="checkout()">
-          Checkout with wallet
+        <button
+          class="checkout-button"
+          type="button"
+          (click)="checkout()"
+          [disabled]="checkoutInProgress"
+        >
+          {{ checkoutInProgress ? 'Processing…' : 'Checkout with wallet' }}
         </button>
         <p class="checkout-note">Payment will be deducted from your demo wallet.</p>
       }
     </aside>
   </div>
+  <section class="orders-history" aria-labelledby="orders-title">
+    <h2 id="orders-title">Your food orders</h2>
+    @if (orders.length === 0) {
+      <p>No orders yet.</p>
+    }
+    @for (order of orders; track order.id) {
+      <article>
+        <strong>Order {{ order.id }}</strong
+        ><span>{{ order.status | titlecase }}</span
+        ><span>{{ order.totalAmount | currency: 'EGP' : 'symbol' : '1.2-2' }}</span>
+      </article>
+    }
+  </section>
 </main>

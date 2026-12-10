@@ -1,40 +1,32 @@
-# Final Submission Checklist
+# Milestone 2 Submission Checklist
 
-## Verified from reported evidence (11 November 2026)
+## Implemented on `feature/yassin-milestone2`
 
-- [x] Team's application code merged via GitHub PR #2 into `master`.
-- [x] `master` synchronized with `origin/master` (merge commit `cbf13e4`).
-- [x] `npm install` completed locally.
-- [x] `npx ng build` succeeded (non-blocking stylesheet warnings).
-- [x] `npx ng test --watch=false` completed with 135/135 SUCCESS.
-- [x] Shared student checkout → staff order workflow implemented.
-- [x] Meal plan activation → unpaid invoice linkage implemented.
+- [x] Laravel 13 project and Composer lockfile.
+- [x] MySQL-compatible migrations, Eloquent models, seeded local demo accounts/menu/plans.
+- [x] Sanctum session authentication and server role middleware.
+- [x] Wallet summary/top-up/history and date/type filtering with server-owned balance.
+- [x] Food catalog CRUD/search, session cart, transactional idempotent checkout, shared order history/status, cancellation refund.
+- [x] Meal-plan subscribe/cancel/history and unique invoice creation.
+- [x] Shared completed cafeteria sales endpoint for Ali's budget integration.
+- [x] Angular API integration for auth, wallet, store, order history, subscriptions and invoice reading.
+- [x] LogRocket SDK gating, privacy redaction, and three duration events.
+- [x] Backend tests, local demo setup, API contract, and LogRocket case-study template.
+- [x] GitHub Actions CI workflow.
 
-## Documentation prepared in this delivery
+## Verification and team actions still required
 
-- [x] Project README
-- [x] Architecture document
-- [x] Features and role matrix
-- [x] Team contributions
-- [x] Testing and acceptance plan
-- [x] Presentation/demo script
-- [x] Likely evaluation questions and answers
+- [x] Laravel tests: 10 passed / 27 assertions; SQLite migrations and Composer audit passed locally.
+- [x] Angular TypeScript/spec typecheck and Angular template compilation passed locally.
+- [ ] GitHub Actions Angular test and production build pass after branch push.
+- [ ] Eyad and Ali review and accept the proposed user ID, invoice, and shared food-order contracts.
+- [ ] Set the team's LogRocket App ID and create dashboard charts using the instructions in `MILESTONE2_LOGROCKET.md`.
+- [ ] Gather real seven-day baseline/follow-up data before writing measured case-study results.
+- [ ] Review existing Milestone 1 screens and connect remaining accounting/payment and budget persistence to the backend.
+- [ ] Capture genuine screenshots only if required by the instructor.
 
-## Final steps the team must verify
+## Limitations to disclose
 
-- [ ] Apply and review the documentation changes in a dedicated Git branch.
-- [ ] Push the documentation branch and merge its PR to `master`.
-- [ ] Capture real screenshots from the running application **if required by the assignment** (do not fabricate screens).
-- [ ] Run the full browser demo on the exact machine used during evaluation.
-- [ ] Check assignment-specific deliverables, format, deadline and submission platform against the instructor's instructions.
-- [ ] Confirm all three members agree with the contribution descriptions and can answer evaluation questions.
-- [ ] Verify the final submission link/ZIP and that the evaluator can install dependencies and run the app.
-
-## Known limitations to disclose
-
-- No backend or persistent database; simulated finance transactions only.
-- Runtime wallet, invoice, subscriptions and orders reset on application reload.
-- Payroll/Budget persist locally in the browser; not shared among devices.
-- No automatic refund on cancelled order.
-- Two non-blocking component CSS budget warnings.
-- No verified CI or browser-automated E2E pipeline.
+- Wallet top-ups are demo credits; no payment processor is configured.
+- Existing Payroll and Department Budget entry screens remain browser-local, although completed cafeteria sales are exposed by the shared backend endpoint.
+- Actual LogRocket dashboards/results need the team project account and recorded sessions.

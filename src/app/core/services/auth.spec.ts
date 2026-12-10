@@ -1,190 +1,50 @@
 import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Auth } from './auth';
+import type { User } from '../models/campus.models';
 
-describe('Auth Service', () => {
-  let service: Auth;
-
+describe('Auth API client', () => {
+  let auth: Auth;
+  let http: HttpTestingController;
+  const student: User = {
+    id: '1',
+    fullName: 'Demo Student',
+    email: 'student@demo.test',
+    role: 'student',
+  };
   beforeEach(() => {
-    sessionStorage.clear();
-
-    TestBed.configureTestingModule({});
-    service = TestBed.inject(Auth);
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    auth = TestBed.inject(Auth);
+    http = TestBed.inject(HttpTestingController);
   });
-
-  afterEach(() => {
-    sessionStorage.clear();
+  afterEach(() => http.verify());
+  it('restores the authenticated server session', async () => {
+    const ready = auth.ensureLoaded();
+    http.expectOne('http://localhost:8000/api/v1/auth/user').flush({ data: student });
+    await ready;
+    expect(auth.currentUser()).toEqual(student);
   });
-
-  it('should be created', () => {
-    expect(service).toBeTruthy();
+  it('uses csrf cookie then posts credentials to the API', async () => {
+    const resultPromise = auth.login(student.email, 'Student123!');
+    http.expectOne('http://localhost:8000/sanctum/csrf-cookie').flush(null);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const req = http.expectOne('http://localhost:8000/api/v1/auth/login');
+    expect(req.request.withCredentials).toBeTrue();
+    req.flush({ data: student });
+    expect((await resultPromise).success).toBeTrue();
+    expect(auth.hasRole('student')).toBeTrue();
   });
-
-  it('should start logged out', () => {
-    expect(service.isLoggedIn()).toBeFalse();
+  it('registers a student through the server API', async () => {
+    const resultPromise = auth.register('yasmin', 'Yasmin Ali', 'y@example.test', 'Password123!');
+    http.expectOne('http://localhost:8000/sanctum/csrf-cookie').flush(null);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    http
+      .expectOne('http://localhost:8000/api/v1/auth/register')
+      .flush({ data: { ...student, fullName: 'Yasmin Ali', email: 'y@example.test' } });
+    expect((await resultPromise).success).toBeTrue();
+    expect(auth.currentUser()?.fullName).toBe('Yasmin Ali');
   });
-
-  it('should reject incorrect credentials', () => {
-    const result = service.login('wrong@test.com', 'wrong');
-
-    expect(result.success).toBeFalse();
-    expect(service.isLoggedIn()).toBeFalse();
-  });
-
-  it('should log in a student with valid demo credentials', () => {
-    const result = service.login(
-      'student@demo.test',
-      'Student123!'
-    );
-
-    expect(result.success).toBeTrue();
-    expect(service.isLoggedIn()).toBeTrue();
-    expect(service.hasRole('student')).toBeTrue();
-  });
-
-  it('should log out the current user', () => {
-    service.login('student@demo.test', 'Student123!');
-    service.logout();
-
-    expect(service.isLoggedIn()).toBeFalse();
-    expect(sessionStorage.getItem('campus-finance-demo-user'))
-      .toBeNull();
-  });
-
-  it('should reject invalid stored sessions', () => {
-    service.logout();
-
-    sessionStorage.setItem(
-      'campus-finance-demo-user',
-      JSON.stringify({
-        id: 'FAKE',
-        fullName: 'Fake User',
-        email: 'fake@demo.test',
-        role: 'admin',
-      })
-    );
-
-    const restoredService = new Auth();
-
-    expect(restoredService.isLoggedIn()).toBeFalse();
-  });
-  it('should register a new student', () => {
-  const result = service.register(
-    'Ahmed Mohamed',
-    'newstudent@example.com',
-    'Student123!'
-  );
-
-  expect(result.success).toBeTrue();
-  expect(service.isLoggedIn()).toBeTrue();
-  expect(service.currentUser()?.fullName)
-    .toBe('Ahmed Mohamed');
-  expect(service.hasRole('student')).toBeTrue();
-});
-
-it('should reject an existing demo email', () => {
-  const result = service.register(
-    'Ahmed Mohamed',
-    'student@demo.test',
-    'Student123!'
-  );
-
-  expect(result.success).toBeFalse();
-  expect(service.isLoggedIn()).toBeFalse();
-});
-
-it('should reject short passwords', () => {
-  const result = service.register(
-    'Ahmed Mohamed',
-    'newstudent@example.com',
-    '123'
-  );
-
-  expect(result.success).toBeFalse();
-});
-
-it('should not store the registration password', () => {
-  service.register(
-    'Ahmed Mohamed',
-    'newstudent@example.com',
-    'Student123!'
-  );
-
-  const saved = sessionStorage.getItem(
-    'campus-finance-demo-user'
-  );
-
-  expect(saved).not.toContain('Student123!');
-});
-it('should restore a registered student after refresh', () => {
-  const auth = new Auth();
-
-  const result = auth.register(
-    'Ahmed Mohamed',
-    'ahmed.refresh@example.com',
-    'Student123!'
-  );
-
-  expect(result.success).toBeTrue();
-
-  // Simulate a new Auth instance after page refresh.
-  const restoredAuth = new Auth();
-
-  expect(restoredAuth.isLoggedIn()).toBeTrue();
-  expect(restoredAuth.currentUser()?.fullName)
-    .toBe('Ahmed Mohamed');
-  expect(restoredAuth.currentUser()?.role)
-    .toBe('student');
-
-  restoredAuth.logout();
-});
-
-it('should clear registered student session on logout', () => {
-  const auth = new Auth();
-
-  auth.register(
-    'Ahmed Mohamed',
-    'ahmed.logout@example.com',
-    'Student123!'
-  );
-
-  auth.logout();
-
-  expect(auth.isLoggedIn()).toBeFalse();
-
-  expect(
-    sessionStorage.getItem('campus-finance-demo-user')
-  ).toBeNull();
-
-  expect(
-    sessionStorage.getItem('campus-finance-demo-registration')
-  ).toBeNull();
-});
-
-it('should reject a tampered registered student role', () => {
-  const auth = new Auth();
-
-  auth.register(
-    'Ahmed Mohamed',
-    'ahmed.test@example.com',
-    'Student123!'
-  );
-
-  const sessionKey = 'campus-finance-demo-user';
-
-  const saved = JSON.parse(
-    sessionStorage.getItem(sessionKey)!
-  );
-
-  saved.role = 'admin';
-
-  sessionStorage.setItem(
-    sessionKey,
-    JSON.stringify(saved)
-  );
-
-  const restoredAuth = new Auth();
-
-  expect(restoredAuth.isLoggedIn()).toBeFalse();
-  expect(sessionStorage.getItem(sessionKey)).toBeNull();
-});
 });

@@ -1,9 +1,5 @@
 // Shared roles and user accounts
-export type UserRole =
-  | 'student'
-  | 'accounting'
-  | 'admin'
-  | 'cafeteria-staff';
+export type UserRole = 'student' | 'accounting' | 'admin' | 'cafeteria-staff';
 
 export interface User {
   id: string;
@@ -14,7 +10,7 @@ export interface User {
 }
 
 // Student fees and invoices
-export type InvoiceStatus = 'paid' | 'unpaid';
+export type InvoiceStatus = 'paid' | 'unpaid' | 'cancelled';
 export type InvoiceType = 'tuition' | 'meal-plan';
 
 export interface Invoice {
@@ -34,7 +30,7 @@ export interface Wallet {
   balance: number;
 }
 
-export type TransactionType = 'top-up' | 'purchase';
+export type TransactionType = 'top-up' | 'purchase' | 'refund';
 
 export interface WalletTransaction {
   id: string;
@@ -57,16 +53,12 @@ export interface FoodItem {
 
 export interface OrderItem {
   foodItemId: string;
+  name?: string;
   quantity: number;
   unitPrice: number;
 }
 
-export type OrderStatus =
-  | 'pending'
-  | 'preparing'
-  | 'ready'
-  | 'completed'
-  | 'cancelled';
+export type OrderStatus = 'pending' | 'preparing' | 'ready' | 'completed' | 'cancelled';
 
 export interface FoodOrder {
   id: string;
@@ -93,6 +85,7 @@ export interface MealSubscription {
   startDate: string;
   endDate: string;
   invoiceId: string;
+  status?: 'active' | 'cancelled' | 'expired';
 }
 
 // Cafeteria employees and payroll

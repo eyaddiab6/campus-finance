@@ -22,7 +22,7 @@ export class Login {
     password: ['', Validators.required],
   });
 
-  onSubmit(): void {
+  async onSubmit(): Promise<void> {
     this.errorMessage.set('');
 
     if (this.loginForm.invalid) {
@@ -33,8 +33,7 @@ export class Login {
     this.isSubmitting.set(true);
 
     const { email, password } = this.loginForm.getRawValue();
-    const result = this.auth.login(email, password);
-
+    const result = await this.auth.login(email, password);
     this.isSubmitting.set(false);
 
     if (result.success) {

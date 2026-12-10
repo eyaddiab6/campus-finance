@@ -1,45 +1,34 @@
-# Features and Role-Based Workflows
+# Features and Role-Based Workflows — Milestone 2
 
 ## Student
 
-- **Login and Profile:** sign in with a seeded student account or create a temporary demo student session through signup.
-- **Student Fees:** inspect the student's tuition and meal-plan invoices, status, amounts and demo payment history.
-- **Wallet:** inspect a seeded demo wallet balance, make a simulated top-up and review credit/debit records. A newly registered account does not automatically have a seeded wallet.
-- **Food Ordering:** search/filter the food catalog, add to cart, change quantity, remove items, and check out against an available demo wallet balance. The order is created with status `pending`.
-- **Meal Plans:** activate a weekly or monthly plan (only one active plan at a time); activation creates a corresponding unpaid invoice that is visible under Student Fees.
-
-## Accounting
-
-- View and manage mock student fees and payment records, including invoice creation and marking invoices as paid.
-- Generate payroll records using base salary, allowances and deductions; review monthly results and export a JSON report.
-- Manage income and expense entries and review charts/JSON exports under Department Budget.
-
-## Admin
-
-- Has access to Student Fees, Payroll, Department Budget and Cafeteria Orders according to the existing router configuration.
-- Uses mock finance management screens; these are not production financial controls.
+- Log in/register through Laravel Sanctum; the server assigns the student role.
+- View personal wallet balance, top up demo ledger funds, inspect received/spent/weekly totals, and filter transactions by date and type.
+- Search/filter the live food catalog, manage a server-side cart, and pay at checkout using the wallet. The backend snapshots prices, checks availability/balance, and prevents duplicate checkout charges.
+- View personal order history and current status.
+- Subscribe/cancel meal plans. Activation creates one shared unpaid invoice; cancellation changes the invoice to cancelled only when still unpaid.
+- View personal invoices through the shared invoices endpoint.
 
 ## Cafeteria Staff
 
-- Sees submitted food orders in Cafeteria Orders while the app instance remains running.
-- Filters/searches orders, views items and totals, and applies sequential status changes:
+- Read the same student orders created in `food_orders`.
+- Advance valid order states: `pending → preparing → ready → completed`.
+- Cancel before completion; the backend refunds the original wallet debit exactly once.
 
-  `pending → preparing → ready → completed`
+## Admin
 
-- Can cancel a non-terminal order. Cancellation does not refund a previously charged demo wallet.
+- Manage catalog items and cafeteria order status.
+- Read completed cafeteria sales from the shared order rows.
+- Existing Student Fees, Payroll, and Department Budget pages retain Milestone 1 client behavior until their owners connect those screens to backend APIs.
 
-## Cross-module constraints
+## Accounting
 
-- A new order is visible to staff after switching roles **without a full browser page refresh**.
-- Checkout checks item availability and demo wallet balance before creating an order.
-- Login/route role checks are implemented entirely in Angular and cannot replace backend authorization.
-- Session state uses `sessionStorage`; order, invoice, wallet and subscription service data is in-memory; Payroll and Department Budget records use `localStorage`.
+- Read invoices and completed cafeteria sales from the backend.
+- Payroll and Department Budget screens remain Milestone 1 local-storage flows pending Ali/Eyad integration.
 
-## Example negative scenarios
+## Important constraints
 
-- Insufficient wallet balance → checkout fails without creating an order.
-- Unavailable product → checkout fails.
-- Invalid or negative top-up → rejected.
-- Activating a second plan while a plan is active → rejected.
-- Attempting to update a completed/cancelled order → rejected.
-- Trying to pay an already-paid invoice → rejected by the mock invoice service.
+- Laravel middleware enforces server authorization; Angular guards only control navigation.
+- A cancelled food order is refunded; a completed order cannot be cancelled.
+- Top-ups are demonstration credits. There is no payment gateway.
+- Shared API defaults await review by Eyad and Ali. See [the contract](MILESTONE2_API_CONTRACT.md).

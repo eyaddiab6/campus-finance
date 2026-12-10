@@ -33,6 +33,12 @@ export class StudentFees {
     dueDate: ['', Validators.required],
   });
 
+  constructor() {
+    void this.invoicesService
+      .loadFromApi()
+      .catch(() => this.invoiceError.set('Could not load invoices from the server.'));
+  }
+
   readonly canManageInvoices = computed(() => {
     const role = this.auth.currentUser()?.role;
     return role === 'admin' || role === 'accounting';
@@ -42,9 +48,7 @@ export class StudentFees {
     const user = this.auth.currentUser();
     if (!user) return [];
     const all = this.invoicesService.invoices();
-    return this.canManageInvoices()
-      ? all
-      : all.filter(item => item.studentId === user.id);
+    return this.canManageInvoices() ? all : all.filter((item) => item.studentId === user.id);
   });
 
   readonly visiblePayments = computed(() => {
@@ -53,23 +57,28 @@ export class StudentFees {
     const all = this.invoicesService.payments();
     const scoped = this.canManageInvoices()
       ? all
-      : all.filter(item => item.studentId === user.id);
+      : all.filter((item) => item.studentId === user.id);
     return [...scoped].sort((a, b) => b.paidAt.localeCompare(a.paidAt));
   });
 
-  readonly totalAmount = computed(() => this.studentInvoices()
-    .reduce((sum, item) => sum + item.amount, 0));
-  readonly paidAmount = computed(() => this.studentInvoices()
-    .filter(item => item.status === 'paid')
-    .reduce((sum, item) => sum + item.amount, 0));
-  readonly unpaidAmount = computed(() => this.studentInvoices()
-    .filter(item => item.status === 'unpaid')
-    .reduce((sum, item) => sum + item.amount, 0));
+  readonly totalAmount = computed(() =>
+    this.studentInvoices().reduce((sum, item) => sum + item.amount, 0),
+  );
+  readonly paidAmount = computed(() =>
+    this.studentInvoices()
+      .filter((item) => item.status === 'paid')
+      .reduce((sum, item) => sum + item.amount, 0),
+  );
+  readonly unpaidAmount = computed(() =>
+    this.studentInvoices()
+      .filter((item) => item.status === 'unpaid')
+      .reduce((sum, item) => sum + item.amount, 0),
+  );
 
   readonly filteredInvoices = computed(() => {
     const query = this.searchQuery().trim().toLowerCase();
     const status = this.statusFilter();
-    return this.studentInvoices().filter(item => {
+    return this.studentInvoices().filter((item) => {
       const matchesSearch =
         item.id.toLowerCase().includes(query) ||
         item.description.toLowerCase().includes(query) ||
@@ -119,7 +128,11 @@ export class StudentFees {
     }
     const data = this.invoiceForm.getRawValue();
     const invoice = this.invoicesService.addInvoice(
-      data.studentId, data.type, data.description, data.amount, data.dueDate
+      data.studentId,
+      data.type,
+      data.description,
+      data.amount,
+      data.dueDate,
     );
     if (!invoice) {
       this.invoiceError.set('Invalid invoice information. Check the date and amount.');

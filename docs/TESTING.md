@@ -1,57 +1,52 @@
-# Testing and Quality Assurance
+# Testing and Quality Assurance — Milestone 2
 
-## Automated test commands
+## Automated checks
 
-From the repository root:
+CI is defined in `.github/workflows/milestone2.yml`. It runs MySQL migration/seeding, Laravel feature tests, Angular tests, and a production build on pushes and pull requests.
 
-```powershell
-npm install
-npx ng build
-npx ng test --watch=false
+Run locally from the repository root:
+
+```sh
+npm ci
+npm test -- --watch=false --browsers=ChromeHeadless
+npm run build
 ```
 
-The project uses **Jasmine + Karma + Chrome**. The Angular CLI default text in the original scaffold was outdated: this is not a Vitest-based setup.
+Run backend tests from `backend/` with PHP 8.3+ and Composer installed:
 
-## Last reported verification
+```sh
+php artisan test
+```
 
-**Date:** 11 November 2026  
-**Branch:** `master`  
-**Commit:** `cbf13e4`  
-**Result:** `npx ng build` succeeded; `npx ng test --watch=false` reported **135 of 135 SUCCESS** in Chrome 157 on Windows 10.  
-**Install:** `npm install` reported 0 vulnerabilities found in the local audit. npm also displayed notices about install scripts pending allowScripts approval.  
-**Build warnings:** `food-ordering.scss` exceeded the component style warning threshold by 653 bytes; `payroll.scss` exceeded it by 776 bytes. Neither warning stopped the build.
+Laravel tests use the in-memory SQLite connection configured in `phpunit.xml`; no local MySQL service is needed for the PHPUnit suite. For the MySQL schema smoke test, create the database, configure `.env`, and run `php artisan migrate:fresh --seed`.
 
-These are **recorded local results**, not a continuous-integration badge or a blanket claim of production readiness. There is no evidence of a configured GitHub Actions verification pipeline or a complete browser-automated E2E suite.
+## Verification completed in this workspace
 
-## Smoke-test checklist (manual)
+- Laravel feature suite: **10 tests passed, 27 assertions** on PHP 8.5.12 with SQLite.
+- Laravel migrations and seed data: passed on SQLite.
+- `composer validate --no-check-publish`: passed.
+- `composer audit --locked --no-dev`: no advisories found.
+- Angular application and spec TypeScript checks: passed.
+- Angular template/compiler check (`ngc`): passed.
+- Direct esbuild browser bundle: passed.
+- Angular CLI `npm test` and `npm run build`: could not complete in this Codex macOS environment; Node exited with `Abort trap: 6` during builder startup. The same abort reproduced on the unmodified `origin/master` baseline with the same installed toolchain. The configured GitHub Actions job is the remaining authoritative Angular build/test check.
 
-| Scenario | Procedure | Expected result |
-| --- | --- | --- |
-| Student login | Sign in using demo student credentials | Student navigation appears |
-| Student fees | Visit `/student-fees` | Student's own mock invoices and history show |
-| Wallet top-up | Add positive demo funds | Balance and credit record update |
-| Invalid top-up | Enter zero/negative amount | Validation prevents changing the balance |
-| Checkout | Add food and pay using wallet | One debit and one pending order |
-| Duplicate checkout | Submit again with empty cart | No second charge/order |
-| Staff order management | Logout, login as staff **without refreshing tab**, visit `/cafeteria-orders` | New order appears |
-| Order transitions | Advance status from pending to completed | Transitions follow required sequence |
-| Meal plan invoice | As student, activate plan and visit fees | New unpaid meal-plan invoice exists |
-| Duplicate plan | Activate a second plan during an active one | Activation rejected |
-| Accounting | Sign in as accounting | Student Fees, Payroll and Budget routes are available |
-| Payroll | Generate record for a selected employee/month | Correct net salary and record |
-| Budget | Add one income and one expense record | Totals/charts recompute |
-| Route guarding | Visit another role's route | Navigation is denied/redirected by Angular guard |
-| Page refresh limitation | Refresh after creating an order | Runtime order state may reset; disclose in demo |
+## Manual acceptance checklist
 
-## Calculation checks
+| Scenario                                 | Expected result                                                       |
+| ---------------------------------------- | --------------------------------------------------------------------- |
+| Student signs in, refreshes, and returns | Sanctum cookie restores the server session                            |
+| Student opens another user's URL/data    | API denies access or returns only the authenticated student's records |
+| Top up with the same idempotency key     | Only one ledger credit is created                                     |
+| Add unavailable item / invalid quantity  | Server rejects the cart update                                        |
+| Checkout with insufficient balance       | No order is created and wallet stays unchanged                        |
+| Repeat a checkout request with same key  | Original order is returned; wallet is not charged again               |
+| Staff advances order status              | Only the next valid status is accepted                                |
+| Staff cancels before completion          | Wallet is refunded once; terminal orders cannot be changed            |
+| Subscribe twice while active             | Second activation is rejected; one invoice exists                     |
+| Cancel subscription                      | Unpaid invoice is cancelled; paid invoice stays paid                  |
+| LogRocket App ID blank                   | Recording/metrics SDK does not initialize                             |
 
-- Wallet: `new balance = old balance + top-up − debits`.
-- Cart: `total = Σ(unit price × quantity)`.
-- Payroll: `net salary = base salary + shift allowance − deductions`.
-- Department Budget: `remaining balance = total income − total expenses`.
+## Coverage limits
 
-## Coverage caveats
-
-- 135 tests passed locally, but no code coverage percentage was supplied. Do not claim a coverage percentage.
-- Browser manual verification and local unit tests are complementary; one is not a substitute for the other.
-- Real concurrency, multiple devices, backend persistence, security and payment processing are outside the implemented scope.
+Backend unit/integration tests cover wallet idempotency, transactional checkout, balance rollback, order isolation/refunds, and meal-plan invoice creation. No percentage coverage claim is made. GitHub Actions must pass before merging. LogRocket dashboards and a results-based case study still require the team's App ID and real recorded sessions.

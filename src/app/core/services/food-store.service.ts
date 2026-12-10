@@ -1,163 +1,78 @@
-import { Injectable, inject } from '@angular/core';
-import { Auth } from './auth';
-import {
-  FoodItem,
-  FoodOrder,
-  OrderItem,
-  OrderStatus,
-  User,
-} from '../models/campus.models';
-import { MockData } from './mock-data';
-import { WalletService } from './wallet.service';
+import { Injectable } from '@angular/core';
+import { FoodItem, FoodOrder, OrderStatus, User } from '../models/campus.models';
+import { Api } from './api';
+import LogRocket from 'logrocket';
+import { environment } from '../../../environments/environment';
 
 export interface CartLine {
   foodItem: FoodItem;
   quantity: number;
 }
-
 export type CheckoutResult =
-  | { success: true; order: FoodOrder }
-  | { success: false; message: string };
-
+  { success: true; order: FoodOrder } | { success: false; message: string };
+interface Envelope<T> {
+  data: T;
+}
 @Injectable({ providedIn: 'root' })
 export class FoodStoreService {
-  private readonly auth = inject(Auth);
-  private readonly cart = new Map<string, number>();
-  private cartOwnerId: string | null = null;
-  private readonly orders: FoodOrder[] = [];
-  private nextOrderId = 1;
-  private checkoutInProgress = false;
-
-  constructor(
-    private readonly mockData: MockData,
-    private readonly walletService: WalletService,
-  ) {}
-
-  private ensureCartOwner(): void {
-    const currentId = this.auth.currentUser()?.id ?? null;
-    if (this.cartOwnerId !== currentId) {
-      this.cart.clear();
-      this.cartOwnerId = currentId;
-    }
+  private pendingCheckoutKey?: string;
+  constructor(private readonly api: Api) {}
+  async getCatalog(search = '', category = 'All'): Promise<FoodItem[]> {
+    const q = new URLSearchParams();
+    if (search) q.set('search', search);
+    if (category !== 'All') q.set('category', category);
+    return (await this.api.get<Envelope<FoodItem[]>>(`food-items?${q}`)).data;
   }
-
-  getCatalog(): FoodItem[] {
-    return [...this.mockData.foodItems];
+  async getCart(): Promise<CartLine[]> {
+    return (await this.api.get<Envelope<{ items: CartLine[]; total: number }>>('cart')).data.items;
   }
-
-  getCart(): CartLine[] {
-    this.ensureCartOwner();
-    return [...this.cart.entries()]
-      .map(([foodItemId, quantity]) => {
-        const foodItem = this.mockData.foodItems.find(item => item.id === foodItemId);
-        return foodItem ? { foodItem, quantity } : undefined;
-      })
-      .filter((line): line is CartLine => line !== undefined);
+  async getCartTotal(): Promise<number> {
+    return (await this.api.get<Envelope<{ items: CartLine[]; total: number }>>('cart')).data.total;
   }
-
-  getCartTotal(): number {
-    return this.getCart().reduce((total, line) => total + line.foodItem.price * line.quantity, 0);
-  }
-
-  addToCart(foodItemId: string, quantity = 1): boolean {
-    this.ensureCartOwner();
-    const foodItem = this.mockData.foodItems.find(item => item.id === foodItemId);
-    if (!foodItem || !foodItem.available || !Number.isInteger(quantity) || quantity <= 0) {
-      return false;
-    }
-    this.cart.set(foodItemId, (this.cart.get(foodItemId) ?? 0) + quantity);
+  async addToCart(id: string, quantity = 1): Promise<boolean> {
+    await this.api.post(`cart/items/${encodeURIComponent(id)}`, { quantity });
+    this.pendingCheckoutKey = undefined;
     return true;
   }
-
-  setQuantity(foodItemId: string, quantity: number): boolean {
-    this.ensureCartOwner();
-    if (!this.cart.has(foodItemId) || !Number.isInteger(quantity) || quantity < 1) return false;
-    const foodItem = this.mockData.foodItems.find(item => item.id === foodItemId);
-    if (!foodItem?.available) return false;
-    this.cart.set(foodItemId, quantity);
+  async setQuantity(id: string, quantity: number): Promise<boolean> {
+    await this.api.put(`cart/items/${encodeURIComponent(id)}`, { quantity });
+    this.pendingCheckoutKey = undefined;
     return true;
   }
-
-  removeFromCart(foodItemId: string): void {
-    this.ensureCartOwner();
-    this.cart.delete(foodItemId);
+  async removeFromCart(id: string): Promise<void> {
+    await this.api.delete(`cart/items/${encodeURIComponent(id)}`);
+    this.pendingCheckoutKey = undefined;
   }
-
-  clearCart(): void {
-    this.ensureCartOwner();
-    this.cart.clear();
-  }
-
-  getOrders(studentId: string): FoodOrder[] {
-    return this.orders.filter(order => order.studentId === studentId)
-      .map(order => ({ ...order, items: order.items.map(item => ({ ...item })) }));
-  }
-
-  /** Shared in-memory order ledger for the cafeteria staff dashboard. */
-  getAllOrders(): FoodOrder[] {
-    return this.orders.map(order => ({ ...order, items: order.items.map(item => ({ ...item })) }));
-  }
-
-  /** Strict sequential state machine; cancellation allowed until completion. */
-  updateOrderStatus(orderId: string, nextStatus: OrderStatus): boolean {
-    const order = this.orders.find(item => item.id === orderId);
-    if (!order || order.status === 'completed' || order.status === 'cancelled') return false;
-    const expected: Record<OrderStatus, OrderStatus | null> = {
-      pending: 'preparing', preparing: 'ready', ready: 'completed',
-      completed: null, cancelled: null,
-    };
-    if (nextStatus !== expected[order.status] && nextStatus !== 'cancelled') return false;
-    order.status = nextStatus;
-    return true;
-  }
-
-  checkout(user: User): CheckoutResult {
-    if (this.checkoutInProgress) {
-      return { success: false, message: 'Checkout is already in progress.' };
-    }
-    this.checkoutInProgress = true;
+  async checkout(user: User): Promise<CheckoutResult> {
+    if (user.role !== 'student')
+      return { success: false, message: 'Only students can place cafeteria orders.' };
+    const start = performance.now();
+    this.pendingCheckoutKey ??= crypto.randomUUID();
     try {
-      if (user.role !== 'student') {
-        return { success: false, message: 'Only students can place cafeteria orders.' };
-      }
-      const lines = this.getCart();
-      if (lines.length === 0) return { success: false, message: 'Your cart is empty.' };
-      const orderItems: OrderItem[] = [];
-      for (const line of lines) {
-        const currentItem = this.mockData.foodItems.find(item => item.id === line.foodItem.id);
-        if (!currentItem || !currentItem.available || !Number.isInteger(line.quantity) ||
-            line.quantity < 1 || !Number.isFinite(currentItem.price) || currentItem.price <= 0) {
-          return { success: false, message: `${line.foodItem.name} is unavailable or has invalid details.` };
-        }
-        orderItems.push({
-          foodItemId: currentItem.id, quantity: line.quantity, unitPrice: currentItem.price,
+      const r = await this.api.post<Envelope<FoodOrder>>('orders/checkout', {}, true, {
+        'Idempotency-Key': this.pendingCheckoutKey,
+      });
+      this.pendingCheckoutKey = undefined;
+      if (environment.logRocketAppId)
+        LogRocket.track('CheckoutCompleted', {
+          durationMs: Math.round(performance.now() - start),
+          status: 'success',
         });
-      }
-      const totalAmount = orderItems.reduce((total, item) => total + item.unitPrice * item.quantity, 0);
-      if (!Number.isFinite(totalAmount) || totalAmount <= 0) {
-        return { success: false, message: 'The cart total is invalid.' };
-      }
-      const wallet = this.walletService.getWallet(user.id);
-      if (!wallet) {
-        return { success: false, message: 'A wallet could not be found for this student.' };
-      }
-      if (wallet.balance < totalAmount) {
-        return { success: false, message: 'Your wallet balance is too low for this order.' };
-      }
-      const orderId = `ORDER${String(this.nextOrderId++).padStart(4, '0')}`;
-      const debited = this.walletService.debit(user.id, totalAmount, `Cafeteria order ${orderId}`);
-      if (!debited) {
-        return { success: false, message: 'Payment could not be completed. Please try again.' };
-      }
-      const order: FoodOrder = {
-        id: orderId, studentId: user.id, items: orderItems,
-        totalAmount, status: 'pending', createdAt: new Date().toISOString(),
-      };
-      this.orders.push(order);
-      this.clearCart();
-      return { success: true, order };
-    } finally {
-      this.checkoutInProgress = false;
+      return { success: true, order: r.data };
+    } catch (e) {
+      if (environment.logRocketAppId)
+        LogRocket.track('CheckoutCompleted', {
+          durationMs: Math.round(performance.now() - start),
+          status: 'error',
+        });
+      const error = e as { error?: { message?: string } };
+      return { success: false, message: error.error?.message ?? 'Checkout failed.' };
     }
+  }
+  async getOrders(): Promise<FoodOrder[]> {
+    return (await this.api.get<Envelope<FoodOrder[]>>('orders')).data;
+  }
+  async updateOrderStatus(orderId: string, status: OrderStatus): Promise<void> {
+    await this.api.patch(`orders/${encodeURIComponent(orderId)}/status`, { status });
   }
 }

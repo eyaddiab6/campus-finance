@@ -5,10 +5,11 @@ import { Auth } from '../services/auth';
 import type { UserRole } from '../models/campus.models';
 
 // Allow only authenticated users.
-export const authGuard: CanActivateFn = () => {
+export const authGuard: CanActivateFn = async () => {
   const auth = inject(Auth);
   const router = inject(Router);
 
+  await auth.ensureLoaded();
   if (auth.isLoggedIn()) {
     return true;
   }
@@ -17,10 +18,11 @@ export const authGuard: CanActivateFn = () => {
 };
 
 // Allow only users with an authorized role.
-export const roleGuard: CanActivateFn = (route) => {
+export const roleGuard: CanActivateFn = async (route) => {
   const auth = inject(Auth);
   const router = inject(Router);
 
+  await auth.ensureLoaded();
   if (!auth.isLoggedIn()) {
     return router.createUrlTree(['/login']);
   }

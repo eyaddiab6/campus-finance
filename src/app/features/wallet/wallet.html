@@ -25,13 +25,17 @@
       <p>Total spent</p>
       <strong>{{ spent | currency: 'EGP' : 'symbol' : '1.2-2' }}</strong>
     </article>
+    <article class="summary-card">
+      <p>Spent this week</p>
+      <strong>{{ weeklySpent | currency: 'EGP' : 'symbol' : '1.2-2' }}</strong>
+    </article>
   </section>
 
   <section class="content-grid">
     <section class="panel top-up-panel" aria-labelledby="top-up-title">
       <h2 id="top-up-title">Add funds</h2>
       <p class="panel-description">
-        Add demo funds to your wallet for this session.
+        Add demo funds to your wallet. The transaction is stored on the server.
       </p>
 
       <form (ngSubmit)="addFunds()" novalidate>
@@ -56,7 +60,9 @@
           <p class="feedback success" role="status">{{ message }}</p>
         }
 
-        <button type="submit">Add funds</button>
+        <button type="submit" [disabled]="topUpInProgress">
+          {{ topUpInProgress ? 'Adding funds…' : 'Add funds' }}
+        </button>
       </form>
     </section>
 
@@ -66,6 +72,21 @@
           <h2 id="history-title">Transaction history</h2>
           <p class="panel-description">Recent wallet activity</p>
         </div>
+      </div>
+
+      <div class="transaction-filters" aria-label="Filter transactions">
+        <label>From <input type="date" [(ngModel)]="dateFrom" /></label>
+        <label>To <input type="date" [(ngModel)]="dateTo" /></label>
+        <label
+          >Type
+          <select [(ngModel)]="transactionType">
+            <option value="">All transactions</option>
+            <option value="top-up">Top-ups</option>
+            <option value="purchase">Purchases</option>
+            <option value="refund">Refunds</option>
+          </select>
+        </label>
+        <button type="button" (click)="applyFilters()">Apply filters</button>
       </div>
 
       @if (transactions.length === 0) {
@@ -92,6 +113,9 @@
             </li>
           }
         </ul>
+        @if (transactionPage < lastTransactionPage) {
+          <button type="button" (click)="loadMoreTransactions()">Load older transactions</button>
+        }
       }
     </section>
   </section>

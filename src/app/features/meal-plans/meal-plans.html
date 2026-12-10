@@ -12,10 +12,7 @@
     <p class="feedback success" role="status">{{ message }}</p>
   }
 
-  <p class="demo-note">
-    Demo activation only. Plan activation does not create an invoice or charge
-    your wallet while billing integration is pending.
-  </p>
+  <p class="demo-note">Subscriptions create an unpaid invoice in your student account.</p>
 
   @if (currentSubscription && currentPlan) {
     <section class="active-plan" aria-labelledby="active-plan-title">
@@ -107,8 +104,9 @@
             @if (currentSubscription?.id === subscription.id) {
               <span class="status-pill">Active</span>
             } @else {
-              <span class="status-pill ended">Ended</span>
+              <span class="status-pill ended">{{ subscription.status || 'Ended' | titlecase }}</span>
             }
+            @if (subscription.status === 'active') { <button type="button" (click)="cancel(subscription)">Cancel</button> }
           </li>
         }
       </ul>

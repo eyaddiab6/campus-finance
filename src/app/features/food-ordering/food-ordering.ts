@@ -2,10 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import { Auth } from '../../core/services/auth';
 import { FoodItem, User } from '../../core/models/campus.models';
-import {
-  CartLine,
-  FoodStoreService,
-} from '../../core/services/food-store.service';
+import { CartLine, FoodStoreService } from '../../core/services/food-store.service';
 
 @Component({
   selector: 'app-food-ordering',
@@ -16,7 +13,7 @@ import {
 export class FoodOrdering {
   private readonly auth = inject(Auth);
 
-  readonly catalog: FoodItem[];
+  catalog: FoodItem[] = [];
   get currentUser(): User | undefined {
     const user = this.auth.currentUser();
     return user?.role === 'student' ? user : undefined;
@@ -28,23 +25,23 @@ export class FoodOrdering {
   cartTotal = 0;
   message = '';
   error = '';
+  orders: import('../../core/models/campus.models').FoodOrder[] = [];
+  checkoutInProgress = false;
 
   constructor(private readonly foodStore: FoodStoreService) {
-    this.catalog = this.foodStore.getCatalog();
-    this.refreshCart();
+    void this.load();
   }
 
   get categories(): string[] {
-    return ['All', ...new Set(this.catalog.map(item => item.category))];
+    return ['All', ...new Set(this.catalog.map((item) => item.category))];
   }
 
   get filteredItems(): FoodItem[] {
     const normalizedSearch = this.searchTerm.trim().toLowerCase();
 
-    return this.catalog.filter(item => {
+    return this.catalog.filter((item) => {
       const matchesCategory =
-        this.selectedCategory === 'All' ||
-        item.category === this.selectedCategory;
+        this.selectedCategory === 'All' || item.category === this.selectedCategory;
       const matchesSearch =
         normalizedSearch.length === 0 ||
         item.name.toLowerCase().includes(normalizedSearch) ||
@@ -54,45 +51,52 @@ export class FoodOrdering {
     });
   }
 
-  setSearch(value: string): void {
+  async setSearch(value: string): Promise<void> {
     this.searchTerm = value;
+    await this.loadCatalog();
   }
 
-  setCategory(value: string): void {
+  async setCategory(value: string): Promise<void> {
     this.selectedCategory = value;
+    await this.loadCatalog();
   }
 
-  addItem(item: FoodItem): void {
+  async addItem(item: FoodItem): Promise<void> {
     this.message = '';
     this.error = '';
 
-    if (!this.foodStore.addToCart(item.id)) {
+    try {
+      await this.foodStore.addToCart(item.id);
+    } catch {
       this.error = `${item.name} is currently unavailable.`;
       return;
     }
 
-    this.refreshCart();
+    await this.refreshCart();
   }
 
-  changeQuantity(foodItemId: string, quantity: number): void {
+  async changeQuantity(foodItemId: string, quantity: number): Promise<void> {
     this.message = '';
     this.error = '';
 
-    if (!this.foodStore.setQuantity(foodItemId, quantity)) {
+    try {
+      await this.foodStore.setQuantity(foodItemId, quantity);
+    } catch {
       this.error = 'The quantity could not be updated.';
-      this.refreshCart();
+      await this.refreshCart();
       return;
     }
 
-    this.refreshCart();
+    await this.refreshCart();
   }
 
-  removeItem(foodItemId: string): void {
-    this.foodStore.removeFromCart(foodItemId);
-    this.refreshCart();
+  async removeItem(foodItemId: string): Promise<void> {
+    await this.foodStore.removeFromCart(foodItemId);
+    await this.refreshCart();
   }
 
-  checkout(): void {
+  async checkout(): Promise<void> {
+    if (this.checkoutInProgress) return;
     this.message = '';
     this.error = '';
 
@@ -101,7 +105,13 @@ export class FoodOrdering {
       return;
     }
 
-    const result = this.foodStore.checkout(this.currentUser);
+    this.checkoutInProgress = true;
+    let result;
+    try {
+      result = await this.foodStore.checkout(this.currentUser);
+    } finally {
+      this.checkoutInProgress = false;
+    }
 
     if (result.success === false) {
       this.error = result.message;
@@ -109,11 +119,27 @@ export class FoodOrdering {
     }
 
     this.message = `Order ${result.order.id} placed successfully.`;
-    this.refreshCart();
+    await this.refreshCart();
+    await this.refreshOrders();
   }
 
-  private refreshCart(): void {
-    this.cart = this.foodStore.getCart();
-    this.cartTotal = this.foodStore.getCartTotal();
+  private async load(): Promise<void> {
+    try {
+      await this.loadCatalog();
+      await this.refreshCart();
+      await this.refreshOrders();
+    } catch {
+      this.error = 'Unable to load the cafeteria menu.';
+    }
+  }
+  private async loadCatalog(): Promise<void> {
+    this.catalog = await this.foodStore.getCatalog(this.searchTerm, this.selectedCategory);
+  }
+  private async refreshCart(): Promise<void> {
+    this.cart = await this.foodStore.getCart();
+    this.cartTotal = this.cart.reduce((sum, line) => sum + line.foodItem.price * line.quantity, 0);
+  }
+  private async refreshOrders(): Promise<void> {
+    this.orders = await this.foodStore.getOrders();
   }
 }
