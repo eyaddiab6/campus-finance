@@ -32,6 +32,7 @@ describe('Food store API service', () => {
   it('submits checkout with an idempotency key', async () => {
     const promise = service.checkout(user);
     http.expectOne('http://localhost:8000/sanctum/csrf-cookie').flush(null);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     const req = http.expectOne('http://localhost:8000/api/v1/orders/checkout');
     expect(req.request.headers.has('Idempotency-Key')).toBeTrue();
     req.flush({

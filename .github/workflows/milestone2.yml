@@ -42,7 +42,9 @@ jobs:
           DB_USERNAME: root
           DB_PASSWORD: root
         run: php backend/artisan migrate:fresh --seed --force
-      - run: php backend/artisan test
+      - name: Run backend tests
+        working-directory: backend
+        run: php artisan test
 
   frontend:
     runs-on: ubuntu-latest

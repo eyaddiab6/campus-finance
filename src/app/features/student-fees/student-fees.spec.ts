@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { signal } from '@angular/core';
+import { provideRouter } from '@angular/router';
 import { StudentFees } from './student-fees';
 import { Auth } from '../../core/services/auth';
 import { Invoices } from '../../core/services/invoices';
@@ -11,7 +12,11 @@ describe('StudentFees', () => {
     user = signal({ id: 'STU001', fullName: 'Student', email: 's@test', role: 'student' });
     await TestBed.configureTestingModule({
       imports: [StudentFees],
-      providers: [provideHttpClient(), { provide: Auth, useValue: { currentUser: user } }],
+      providers: [
+        provideHttpClient(),
+        provideRouter([]),
+        { provide: Auth, useValue: { currentUser: user } },
+      ],
     }).compileComponents();
     invoices = TestBed.inject(Invoices);
     spyOn(invoices, 'loadFromApi').and.resolveTo();
