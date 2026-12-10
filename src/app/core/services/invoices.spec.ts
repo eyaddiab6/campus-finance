@@ -1,17 +1,18 @@
 import { TestBed } from '@angular/core/testing';
 import { Invoices } from './invoices';
+import { provideHttpClient } from '@angular/common/http';
 
 describe('Invoices Service', () => {
   let service: Invoices;
   beforeEach(() => {
-    TestBed.configureTestingModule({});
+    TestBed.configureTestingModule({ providers: [provideHttpClient()] });
     service = TestBed.inject(Invoices);
   });
 
   it('should load only student invoices', () => {
     const items = service.getStudentInvoices('STU001');
     expect(items.length).toBe(3);
-    expect(items.every(i => i.studentId === 'STU001')).toBeTrue();
+    expect(items.every((i) => i.studentId === 'STU001')).toBeTrue();
     expect(service.getStudentInvoices('STU-NEW')).toEqual([]);
   });
 
@@ -25,7 +26,7 @@ describe('Invoices Service', () => {
     expect(service.markAsPaid('INV002', 'ACC001')).toBeTrue();
     expect(service.getPaidAmount('STU001')).toBe(90000);
     expect(service.getUnpaidAmount('STU001')).toBe(1800);
-    const record = service.payments().find(p => p.invoiceId === 'INV002');
+    const record = service.payments().find((p) => p.invoiceId === 'INV002');
     expect(record?.recordedBy).toBe('ACC001');
     expect(record?.amount).toBe(45000);
     expect(record?.studentId).toBe('STU001');
@@ -66,6 +67,8 @@ describe('Invoices Service', () => {
 
   it('should reject impossible dates rather than auto-normalizing them', () => {
     expect(service.addInvoice('STU001', 'tuition', 'Invalid date', 100, '2026-02-30')).toBeNull();
-    expect(service.addInvoice('STU001', 'tuition', 'Valid leap date', 100, '2028-02-29')).not.toBeNull();
+    expect(
+      service.addInvoice('STU001', 'tuition', 'Valid leap date', 100, '2028-02-29'),
+    ).not.toBeNull();
   });
 });

@@ -1,11 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import { Auth } from '../../core/services/auth';
-import {
-  MealPlan,
-  MealSubscription,
-  User,
-} from '../../core/models/campus.models';
+import { MealPlan, MealSubscription, User } from '../../core/models/campus.models';
 import { MealPlanService } from '../../core/services/meal-plan.service';
 
 @Component({
@@ -21,7 +17,7 @@ export class MealPlans {
     const user = this.auth.currentUser();
     return user?.role === 'student' ? user : undefined;
   }
-  readonly plans: MealPlan[];
+  plans: MealPlan[] = [];
 
   currentSubscription: MealSubscription | undefined;
   subscriptionHistory: MealSubscription[] = [];
@@ -29,17 +25,14 @@ export class MealPlans {
   error = '';
 
   constructor(private readonly mealPlanService: MealPlanService) {
-    this.plans = this.mealPlanService.getPlans();
-    this.refreshSubscriptions();
+    void this.load();
   }
 
   get currentPlan(): MealPlan | undefined {
-    return this.plans.find(
-      plan => plan.id === this.currentSubscription?.mealPlanId,
-    );
+    return this.plans.find((plan) => plan.id === this.currentSubscription?.mealPlanId);
   }
 
-  activate(plan: MealPlan): void {
+  async activate(plan: MealPlan): Promise<void> {
     this.message = '';
     this.error = '';
 
@@ -48,10 +41,7 @@ export class MealPlans {
       return;
     }
 
-    const result = this.mealPlanService.activatePlan(
-      this.currentUser,
-      plan.id,
-    );
+    const result = await this.mealPlanService.activatePlan(this.currentUser, plan.id);
 
     if ('message' in result) {
       this.error = result.message;
@@ -59,24 +49,33 @@ export class MealPlans {
     }
 
     this.message = `${plan.name} activated successfully.`;
-    this.refreshSubscriptions();
+    await this.refreshSubscriptions();
   }
 
   getPlanName(mealPlanId: string): string {
-    return (
-      this.plans.find(plan => plan.id === mealPlanId)?.name ??
-      'Unknown meal plan'
-    );
+    return this.plans.find((plan) => plan.id === mealPlanId)?.name ?? 'Unknown meal plan';
   }
 
-  private refreshSubscriptions(): void {
-    if (!this.currentUser) {
-      return;
+  async cancel(subscription: MealSubscription): Promise<void> {
+    try {
+      await this.mealPlanService.cancel(subscription.id);
+      this.message = 'Subscription cancelled.';
+      await this.refreshSubscriptions();
+    } catch {
+      this.error = 'Could not cancel the subscription.';
     }
-
-    this.currentSubscription =
-      this.mealPlanService.getCurrentSubscription(this.currentUser.id);
-    this.subscriptionHistory =
-      this.mealPlanService.getSubscriptionHistory(this.currentUser.id);
+  }
+  private async load(): Promise<void> {
+    try {
+      this.plans = await this.mealPlanService.getPlans();
+      await this.refreshSubscriptions();
+    } catch {
+      this.error = 'Unable to load meal plans.';
+    }
+  }
+  private async refreshSubscriptions(): Promise<void> {
+    if (!this.currentUser) return;
+    this.subscriptionHistory = await this.mealPlanService.getSubscriptionHistory();
+    this.currentSubscription = this.subscriptionHistory.find((s) => s.status === 'active');
   }
 }

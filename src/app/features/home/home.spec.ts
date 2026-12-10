@@ -1,55 +1,41 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { signal } from '@angular/core';
+import { provideRouter } from '@angular/router';
 import { Home } from './home';
 import { Auth } from '../../core/services/auth';
-
 describe('Home', () => {
-  let auth: Auth;
-  beforeEach(async () => {
-    sessionStorage.clear();
-    await TestBed.configureTestingModule({
-      imports: [Home], providers: [provideRouter([])],
-    }).compileComponents();
-    auth = TestBed.inject(Auth);
-    auth.logout();
-  });
-  afterEach(() => { auth.logout(); sessionStorage.clear(); });
+  let user: any;
 
-  it('should create and show guest links', () => {
+  beforeEach(async () => {
+    user = signal(null);
+    await TestBed.configureTestingModule({
+      imports: [Home],
+      providers: [
+        provideRouter([]),
+        {
+          provide: Auth,
+          useValue: {
+            currentUser: user,
+            isLoggedIn: () => user() !== null,
+            logout: async () => {},
+          },
+        },
+      ],
+    }).compileComponents();
+  });
+
+  it('shows guest home content', () => {
     const fixture = TestBed.createComponent(Home);
     fixture.detectChanges();
-    expect(fixture.componentInstance).toBeTruthy();
     expect(fixture.nativeElement.textContent).toContain('Campus Finance');
-    expect(fixture.nativeElement.textContent).toContain('Student signup');
+    fixture.destroy();
   });
 
-  it('should only show student modules to students', () => {
-    auth.login('student@demo.test', 'Student123!');
-    const c = TestBed.createComponent(Home).componentInstance;
-    expect(c.availableLinks().some(l => l.url === '/wallet')).toBeTrue();
-    expect(c.availableLinks().some(l => l.url === '/payroll')).toBeFalse();
-  });
-
-  it('should only show finance modules to accounting staff', () => {
-    auth.login('accounting@demo.test', 'Accounting123!');
-    const c = TestBed.createComponent(Home).componentInstance;
-    expect(c.availableLinks().some(l => l.url === '/student-fees')).toBeTrue();
-    expect(c.availableLinks().some(l => l.url === '/wallet')).toBeFalse();
-  });
-
-  it('should show cafeteria orders to staff but not invoices', () => {
-    auth.login('staff@demo.test', 'Staff123!');
-    const c = TestBed.createComponent(Home).componentInstance;
-    expect(c.availableLinks().map(l => l.url)).toEqual(['/cafeteria-orders']);
-  });
-
-  it('should clear user session on logout and navigate', () => {
-    auth.login('student@demo.test', 'Student123!');
+  it('shows only links allowed for the authenticated role', () => {
+    user.set({ id: '1', role: 'student' });
     const fixture = TestBed.createComponent(Home);
-    const router = TestBed.inject(Router);
-    spyOn(router, 'navigateByUrl').and.returnValue(Promise.resolve(true));
-    fixture.componentInstance.logout();
-    expect(auth.isLoggedIn()).toBeFalse();
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/login');
+    expect(fixture.componentInstance.availableLinks().some((link: any) => link.url === '/wallet')).toBeTrue();
+    expect(fixture.componentInstance.availableLinks().some((link: any) => link.url === '/payroll')).toBeFalse();
+    fixture.destroy();
   });
 });

@@ -1,128 +1,41 @@
-# Architecture and Technical Design
+# Campus Finance Architecture — Milestone 2
 
-## 1. Goal and scope
+## Stack and trust boundaries
 
-Campus Finance demonstrates university financial services and cafeteria workflows in a **single Angular application**. The emphasis is on component organization, TypeScript models, client-side workflows, validation, route guards, and tested interactions. It is an academic **frontend mock**, not a distributed production application.
+| Layer          | Implementation                                                                       |
+| -------------- | ------------------------------------------------------------------------------------ |
+| Browser client | Angular 22 standalone components, TypeScript, Tailwind CSS v4, SCSS                  |
+| API            | Laravel 13 REST API under `/api/v1`                                                  |
+| Authentication | Laravel session cookies and Sanctum SPA middleware; CSRF protected mutations         |
+| Database       | MySQL in normal development; in-memory SQLite for feature tests                      |
+| Observability  | Optional LogRocket web SDK, gated by the App ID in `src/environments/environment.ts` |
 
-## 2. Technology stack
+The browser sends requests with credentials, but all roles, prices, availability, wallet balances, invoice creation, and order state are enforced by Laravel. The UI's role guards are for navigation only.
 
-| Layer | Implementation |
-| --- | --- |
-| Presentation | Angular 22 standalone components, lazy-loaded routes |
-| State and interaction | Angular signals for some shared state; services and component state elsewhere |
-| Forms | Angular forms / reactive forms and local validation |
-| Styling | Tailwind CSS v4, SCSS |
-| Visualization | Chart.js for Department Budget |
-| Data | MockData fixtures, in-memory services, localStorage for Payroll/Budget |
-| Session | Auth service with sessionStorage (demo only) |
-| Testing | Jasmine and Karma, Chrome |
-| Build | Angular CLI / `@angular/build` |
+## Services and data ownership
 
-No API server, relational database or external payment processor is implemented.
+- `Auth` reads and changes the server session through Laravel; signup can create student accounts only.
+- `WalletService` calls the student's wallet and transaction endpoints. Amounts are stored as decimal values and calculated with integer cents in backend services.
+- `FoodStoreService` calls the catalog, server-side session cart, checkout, order history, and order status endpoints.
+- `MealPlanService` calls plan and subscription endpoints. Laravel creates the unpaid invoice in the same transaction as subscription activation.
+- `Invoices` fetches invoices from the shared invoice table for the student-fees view. The full payment-management workflow remains Eyad's shared integration responsibility.
+- `CafeteriaSalesController` returns completed rows from the shared food-order ledger to accounting/admin. It does not duplicate orders in a separate sales table.
+- Payroll and Department Budget screens remain client-side Milestone 1 functionality.
 
-## 3. High-level architecture
+## Shared food order contract
 
-```mermaid
-flowchart TD
-  UI[Angular standalone feature pages] --> R[Angular Router and guards]
-  UI --> Auth[Auth service: demo sessions]
-  UI --> Invoices[Invoices service: tuition and meal invoices]
-  UI --> Wallet[Wallet service: demo ledger]
-  UI --> Food[FoodStoreService: cart and orders]
-  UI --> Meal[MealPlanService: subscriptions]
-  UI --> Payroll[Payroll component state]
-  UI --> Budget[Department Budget component state]
-  Food --> Wallet
-  Meal --> Invoices
-  Wallet --> Mock[MockData seeded fixtures]
-  Food --> Mock
-  Meal --> Mock
-  Payroll --> Local[(browser localStorage)]
-  Budget --> Local
-  Auth --> Session[(browser sessionStorage)]
-```
+Tables are `food_orders` and `food_order_items`. Order IDs are UUIDs, student IDs reference `users.id`, item prices are snapshotted at checkout, and order totals are recomputed from the current server catalog. Checkout uses a UUID `Idempotency-Key`, row locks, and one database transaction for wallet debit, transaction ledger, order, and items. Replaying the same key returns the original order.
 
-## 4. Core modules
+Allowed status path: `pending → preparing → ready → completed`. Cafeteria staff/admin may cancel before completion; the backend refunds the wallet once inside the cancellation transaction. Completion dispatches `FoodOrderCompleted`; accounting/admin can read completed orders from `/api/v1/cafeteria/sales`.
 
-- **Auth** (`core/services/auth.ts`): exposes `currentUser` as an Angular signal, supports four seeded role-based demo logins and temporary student signups, and restores session state from `sessionStorage`.
-- **Guards** (`core/guards/auth.guard.ts`): restrict authenticated routes and role-specific routes. They are client-side UX checks only.
-- **Invoices** (`core/services/invoices.ts`): signal-backed mock invoices and payment history; validates invoice creation; `markAsPaid` adds a demo payment record and avoids paying an already-paid invoice twice.
-- **WalletService** (`core/services/wallet.service.ts`): seeded student wallets, demo top-ups, debits, and transaction logs.
-- **FoodStoreService** (`core/services/food-store.service.ts`): menu, cart, checkout, and a shared in-memory order ledger. A successful checkout deducts a mock wallet balance, creates an order, and clears the cart. Status transitions are enforced in sequence.
-- **MealPlanService** (`core/services/meal-plan.service.ts`): manages active subscriptions, prevents concurrent active subscriptions, and creates a corresponding unpaid invoice via Invoices.
-- **Payroll / Department Budget**: UI components use `localStorage` for demonstration records; budget charts use Chart.js.
+## Meal-plan invoice contract
 
-## 5. Core entities (TypeScript models)
+`meal_subscriptions` references `meal_plans` and an `invoices` row. The unique invoice source pair (`meal-plan-subscription`, subscription UUID) prevents duplicates. Cancellation changes an unpaid invoice to cancelled; paid invoices remain paid. The API contract is documented in [MILESTONE2_API_CONTRACT.md](MILESTONE2_API_CONTRACT.md).
 
-| Model | Key fields |
-| --- | --- |
-| User | `id`, `fullName`, `email`, `role` |
-| Invoice | `id`, `studentId`, `type`, `description`, `amount`, `dueDate`, `status` |
-| PaymentRecord | invoice reference, student, amount, timestamp, recorder and demo payment method |
-| Wallet | `id`, `studentId`, `balance` |
-| WalletTransaction | `id`, `walletId`, `type`, `amount`, `date`, `description` |
-| FoodItem | `id`, `name`, `category`, `price`, `available` |
-| FoodOrder | `id`, `studentId`, `items`, `totalAmount`, `status`, `createdAt` |
-| MealPlan | `id`, `name`, `price`, `durationDays`, `mealsIncluded` |
-| MealSubscription | `id`, `studentId`, `mealPlanId`, dates, `invoiceId` |
-| Employee / PayrollRecord | base salary, monthly allowance, deductions and calculated net salary |
-| FinancialRecord | type, category, amount, date and description |
+## Session and local setup
 
-**Relations (conceptual)**: one student may have many invoices, wallet transactions, orders and subscriptions; a subscription references an invoice; an order contains menu items; payroll records reference employees. These are TypeScript object relationships rather than database foreign keys.
+Run the backend at `http://localhost:8000` and Angular at `http://localhost:4200`. Configure CORS, Sanctum stateful domains, and session cookie domain/security in `backend/.env`. The cart is stored in the authenticated Laravel session and keyed by user ID. Invoices, orders, wallets, transactions, and subscriptions are persistent database rows.
 
-## 6. Key interactions
+## Remaining team handoff
 
-### Food ordering
-
-```mermaid
-sequenceDiagram
- participant Student
- participant Store as FoodStoreService
- participant Wallet as WalletService
- participant Staff as CafeteriaOrders
- Student->>Store: Add available item to cart
- Student->>Store: Checkout as signed-in student
- Store->>Wallet: Validate balance and debit
- Wallet-->>Store: Success
- Store->>Store: Create pending order and clear cart
- Store-->>Student: Order confirmation
- Staff->>Store: Read shared orders
- Staff->>Store: Pending -> Preparing -> Ready -> Completed
-```
-
-The order data exists in one shared service instance during application use, **not** in an API or durable datastore. Full reload resets it. The current cancel action does not implement refund logic.
-
-### Meal plan and invoice
-
-```mermaid
-sequenceDiagram
- participant Student
- participant Plans as MealPlanService
- participant Invoice as Invoices
- Student->>Plans: Activate plan
- Plans->>Plans: Verify student, plan and no active subscription
- Plans->>Invoice: addInvoice(studentId, meal-plan, price, endDate)
- Invoice-->>Plans: Unpaid invoice ID
- Plans->>Plans: Save subscription with invoiceId
- Plans-->>Student: Activation confirmation
-```
-
-### Student fees
-
-Students are scoped to invoices and payment records matching their current user ID. Accounting and Admin roles can view/manage mock invoice records. `markAsPaid` records a demo payment; there is no actual bank transaction.
-
-## 7. Route access summary
-
-| Path | Access |
-| --- | --- |
-| `/` | Home (role-aware links) |
-| `/login`, `/signup` | Public |
-| `/profile` | Authenticated |
-| `/student-fees` | Student, Accounting, Admin |
-| `/wallet`, `/food-ordering`, `/meal-plans` | Student |
-| `/payroll`, `/department-budget` | Accounting, Admin |
-| `/cafeteria-orders` | Cafeteria Staff, Admin |
-
-## 8. Trade-offs and future work
-
-The MVP favors an easy-to-demo frontend over infrastructure complexity. Production expansion would need: an API/backend, authenticated server sessions, hashed password handling, a relational database, atomic checkout and payment transactions, role authorization on each API operation, durable order history, wallet creation for registered students, actual invoicing/payment integrations, secure auditing, refunds, and end-to-end tests.
+The API defaults were selected because Eyad and Ali had not confirmed contracts when implementation began. They should review the shared order schema, numeric user ID serialization, invoice source fields, and status path before merging. Ali's UI can consume completed sales from the shared API; Eyad should connect remaining invoice CRUD/payment history to the shared `invoices` integration.

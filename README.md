@@ -1,77 +1,93 @@
 # Campus Finance â€” University Finance & Cafeteria Management MVP
 
-A role-based, frontend-only Angular application demonstrating selected university finance and cafeteria workflows: student tuition invoices, a digital wallet, food ordering, meal subscriptions, employee payroll, budget reporting, and cafeteria order fulfillment.
+A role-based Angular and Laravel application for university finance and cafeteria workflows: student invoices, server-backed digital wallets, food ordering, meal subscriptions, employee payroll, department budgets, and cafeteria order fulfillment.
 
-> **Academic demo, not a live financial system.** Authentication, payments, invoice records, and wallets are simulated in the browser. There is no backend/database/payment gateway. Do not enter real credentials or financial information.
+> **Academic demo, not a live financial system.** Authentication, wallet data, food orders, and meal-plan invoices use the Laravel/MySQL backend. Wallet top-ups are demo ledger credits; there is no payment gateway. Do not enter real credentials or financial information.
 
 ## Project overview
 
 **University:** German International University (GIU)
 **Team:** Eyad, Yassin, Ali
 **Code:** [GitHub repository](https://github.com/eyaddiab6/campus-finance)
-**Main application:** Angular 22 (standalone components), TypeScript, Tailwind CSS v4, SCSS, Angular forms, Chart.js, Jasmine and Karma.
+**Main application:** Angular 22 (standalone components), TypeScript, Tailwind CSS v4, SCSS, Chart.js, Jasmine and Karma. **Backend:** Laravel 13, Sanctum SPA cookie authentication, REST API, MySQL.
 
 ### Features and access
 
-| Module | What it demonstrates | Allowed roles |
-| --- | --- | --- |
-| Home / navigation | Role-aware feature navigation | Public home; links depend on login |
-| Login, signup and profile | Demo login, temporary registration and session-based profile | Login/signup public; profile authenticated |
-| Student Fees | Tuition and meal-plan invoices, filters, payment records; accounting/admin invoice management | Student, Accounting, Admin |
-| Digital Wallet | Demo balance, top-ups and transaction history | Student |
-| Food Ordering | Food catalog, search, cart and wallet-funded demo checkout | Student |
-| Meal Plans | Weekly/monthly plans, subscription and unpaid meal-plan invoice | Student |
-| Cafeteria Orders | View student orders and advance/cancel their status | Cafeteria Staff, Admin |
-| Payroll | Employee salaries, allowances, deductions, monthly entries and JSON report | Accounting, Admin |
-| Department Budget | Income/expense entries, charts, category analysis and JSON report | Accounting, Admin |
+| Module                    | What it demonstrates                                                                          | Allowed roles                              |
+| ------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| Home / navigation         | Role-aware feature navigation                                                                 | Public home; links depend on login         |
+| Login, signup and profile | Demo login, temporary registration and session-based profile                                  | Login/signup public; profile authenticated |
+| Student Fees              | Tuition and meal-plan invoices, filters, payment records; accounting/admin invoice management | Student, Accounting, Admin                 |
+| Digital Wallet            | Demo balance, top-ups and transaction history                                                 | Student                                    |
+| Food Ordering             | Food catalog, search, cart and wallet-funded demo checkout                                    | Student                                    |
+| Meal Plans                | Weekly/monthly plans, subscription and unpaid meal-plan invoice                               | Student                                    |
+| Cafeteria Orders          | View student orders and advance/cancel their status                                           | Cafeteria Staff, Admin                     |
+| Payroll                   | Employee salaries, allowances, deductions, monthly entries and JSON report                    | Accounting, Admin                          |
+| Department Budget         | Income/expense entries, charts, category analysis and JSON report                             | Accounting, Admin                          |
 
 For more detail, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/FEATURES_AND_ROLES.md](docs/FEATURES_AND_ROLES.md).
 
 ## Requirements
 
-- Node.js and npm compatible with the Angular 22 project dependencies (use a current supported Node.js LTS release).
+- Node.js 26+, npm, PHP 8.3+, Composer, and MySQL 8+.
 - Chrome installed to run the Karma test suite locally.
-- Windows PowerShell, macOS terminal, or Linux shell.
+- Windows PowerShell, macOS Terminal, or Linux shell.
 
 ## Run locally
 
 ```powershell
 # Clone once
- git clone https://github.com/eyaddiab6/campus-finance.git
- cd campus-finance
+git clone https://github.com/eyaddiab6/campus-finance.git
+cd campus-finance
 
-# Install and run
-npm install
+# Install the backend
+cd backend
+Copy-Item .env.example .env
+composer install
+php artisan key:generate
+# Set DB_DATABASE, DB_USERNAME and DB_PASSWORD in .env before migrating.
+php artisan migrate --seed
+php artisan serve
+```
+
+In a second terminal opened at the repository root:
+
+```powershell
+npm ci
 npm start
 ```
+
+On macOS/Linux, replace `Copy-Item .env.example .env` with `cp .env.example .env`.
 
 Open **http://localhost:4200/**. Stop the dev server with `Ctrl+C`.
 
 ### Demo accounts
 
-| Role | Email | Password |
-| --- | --- | --- |
-| Student | `student@demo.test` | `Student123!` |
-| Accounting | `accounting@demo.test` | `Accounting123!` |
-| Admin | `admin@demo.test` | `Admin123!` |
-| Cafeteria Staff | `staff@demo.test` | `Staff123!` |
+| Role            | Email                  | Password         |
+| --------------- | ---------------------- | ---------------- |
+| Student         | `student@demo.test`    | `Student123!`    |
+| Accounting      | `accounting@demo.test` | `Accounting123!` |
+| Admin           | `admin@demo.test`      | `Admin123!`      |
+| Cafeteria Staff | `staff@demo.test`      | `Staff123!`      |
 
-**Only demo credentials.** The seeded student is `STU001`, with seeded invoice and wallet examples. Students created through signup receive a new student ID; a new account is not automatically given the seeded student's wallet.
+**Only local demo credentials.** Seeded accounts are stored in the backend database. The demo student receives a server-created wallet. Students who register get their own database ID and wallet when first needed.
 
 ## Build and tests
 
 ```powershell
-npx ng build
-npx ng test --watch=false
+npm run build
+npm test -- --watch=false
+cd backend
+php artisan test
 ```
 
-The latest **reported local verification**, on 11 November 2026 after merging PR #2 into `master`, was a successful production build and **135/135 passing Jasmine/Karma tests**. This is a recorded test result, not a claim that CI is configured. Build reported two non-blocking component stylesheet warnings (Food Ordering and Payroll). See [docs/TESTING.md](docs/TESTING.md).
+Continuous integration runs MySQL migrations and seeds, Laravel tests, Angular tests, and an Angular production build. See [Milestone 2 API contracts](docs/MILESTONE2_API_CONTRACT.md), [LogRocket metrics and case study](docs/MILESTONE2_LOGROCKET.md), and the earlier Milestone 1 notes in `docs/` for prototype history.
 
 ## Demo walk-through
 
 1. Sign in as Student. Visit Wallet and inspect the demo balance; optionally add demo funds.
 2. Open Food Ordering, add an item to the cart and check out. Observe the wallet debit and new pending order.
-3. **Without refreshing the browser tab**, log out; sign in as Cafeteria Staff.
+3. Log out, then sign in as Cafeteria Staff. Orders persist in MySQL across refreshes and sessions.
 4. In Cafeteria Orders, find that order and move it through **Pending â†’ Preparing â†’ Ready â†’ Completed**.
 5. Log in as Student again, activate a Meal Plan, and visit Student Fees to see its newly created unpaid invoice.
 6. Log in as Accounting or Admin to inspect Student Fees, Payroll and Department Budget.
@@ -101,15 +117,12 @@ src/app/
 docs/                          # architecture, testing, demo, team and evaluation notes
 ```
 
-## Important demo limitations
+## Demo limitations
 
-- The frontend runs independently, with **no backend, persistent database, server-side authorization or real-money transactions**. Angular route guards protect navigation in the demo, not a production API.
-- Food orders and wallet transactions are **in-memory**; a full page reload resets their runtime state. The shared FoodStoreService makes an order visible across student/staff screens within the running app instance.
-- Invoice and meal subscription state is **in-memory**. Activating a meal plan creates an unpaid invoice; it does not charge a bank card.
-- Payroll and Department Budget use browser **localStorage** for their demo records. Session/login information uses **sessionStorage**.
-- A new registered student has no pre-seeded wallet. Checkout requires an available wallet.
-- Cancelling an order does **not** automatically refund its wallet debit. Do not represent this as a production payment workflow.
-- This is not an E2E automation suite; the reported 135 tests are component/service/guard unit tests. Use the browser checks described in `docs/TESTING.md` before presenting.
+- The backend now persists wallet transactions, food orders, catalog entries, meal subscriptions, and meal-plan invoices. Payroll and Department Budget entries remain browser-local and are outside the Yassin backend scope.
+- Wallet top-ups are demo credits, not card or bank payments.
+- Cafeteria staff changes order status through the same `food_orders` ledger. Cancellation before completion refunds the wallet once; completed sales are available through the shared accounting API.
+- LogRocket remains disabled until the team adds its App ID. Dashboard setup and a case-study template are documented; no project account access was provided to create dashboards or claim measured results.
 
 ## Documentation
 
