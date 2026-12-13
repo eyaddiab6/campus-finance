@@ -1,57 +1,37 @@
-# Evaluation — Likely Questions and Model Answers
+# Evaluation Questions and Answers — Milestone 2
 
-## 1. Why did you choose Angular?
+## How does login persist?
 
-Angular provides standalone components, routing, dependency injection, forms and test infrastructure, making it suitable for a modular university portal with different user roles.
+Laravel authenticates the account and keeps session data in the server-side database; an HttpOnly cookie carries its session identifier. Angular calls Sanctum's CSRF endpoint before state-changing requests and restores the session from `/api/v1/auth/user`. Role access is enforced again by Laravel middleware.
 
-## 2. How did you divide the work?
+## How is checkout safe from duplicate charges?
 
-Eyad handled Auth, profile, student fees, invoices and navigation; Yassin implemented Wallet, food ordering, checkout and meal plans; Ali implemented Payroll, Department Budget and Cafeteria Orders. The team then integrated changes on a shared integration branch.
+Each request includes an idempotency UUID. Laravel locks the user's wallet and relevant food rows, reads current prices and availability, recalculates the total in integer cents, and commits the wallet debit, transaction, order, and order items together. Replays with the same key return the existing order.
 
-## 3. How does role-based access work?
+## How do student and cafeteria views share orders?
 
-The Auth service holds the current demo user; guards read the role required by each route. This is **client-side route protection**, not server-enforced security.
+Both read and update the same `food_orders` and `food_order_items` tables. Staff status transitions are validated server-side. Cancellation refunds once, while completion makes a row visible in the shared cafeteria-sales endpoint.
 
-## 4. How does login persist?
+## How is a meal plan paid, and what happens to student fees?
 
-The Auth service stores the demo session in browser `sessionStorage`. The app restores that session while the tab/session data remains available. This is not a secure production authentication system.
+The student pays from the wallet. Laravel locks the student and authoritative plan, then locks and debits the wallet, writes a purchase transaction, and creates the subscription with its payment receipt in one transaction. A persisted per-student UUID request key prevents duplicate charges. A wallet-paid subscription has a null invoice ID and creates no unpaid invoice. Tuition and historical invoices remain in the shared invoice API. Cancellation retains the payment without an automatic refund.
 
-## 5. How is food checkout processed?
+## What do the LogRocket metrics measure?
 
-FoodStoreService validates the cart and item availability, checks the student's wallet, requests a demo debit from WalletService, records an order with pending status, and clears the cart after success.
+The app measures API, checkout and meal-plan duration locally and can send only fixed duration/status events after a real App ID and synthetic-only opt-in. DOM/network/console/IP and raw exception capture are disabled; session identity is a random UUID plus role. See LOGROCKET_SETUP.md and PERFORMANCE_CASE_STUDY.md. Local measurements are actual; remote dashboards still require the owner account.
 
-## 6. How do staff see orders placed by students?
+## Is this ready for real payments?
 
-The student checkout and Cafeteria Orders view share **the same root FoodStoreService**. They read from the same in-memory list during the running application instance. Refreshing resets these orders.
+No. Top-ups are demo credits and no payment processor is connected. The backend demonstrates persistent records, validation, transactions, idempotency, and role enforcement for the academic milestone.
 
-## 7. What prevents invalid order states?
+## Why is account deletion restricted?
 
-FoodStoreService only allows `pending → preparing → ready → completed`, with cancellation allowed before a terminal state. It rejects changes to completed or cancelled orders.
+An unused authenticated student can confirm the current password to delete their own profile. A wallet or any historical financial reference requires retention; no cascade deletes financial records. Accounting/admin/staff self-deletion is forbidden. This completes profile CRUD while explaining the financial audit limitation explicitly.
 
-## 8. How do Meal Plans connect to Student Fees?
+## What was fixed in final verification?
 
-MealPlanService calls the existing Invoices service to add an unpaid `meal-plan` invoice before recording the new subscription. The resulting `invoiceId` is stored on the subscription.
+Official requirements exposed the missing profile-delete operation and server-first preference-cookie initialization. Both now have regression tests. Native browser review also found the authenticated guest-route HTML redirect and an 800px clipped filter button; JSON conflict handling, an Angular guest guard and filter wrapping fixed them with regression/affected-suite checks. Presentation-only cart/payroll components removed style warnings without increasing budgets. MySQL selection, platform checking and TypeScript validation were added to CI. Exact executed results are in FINAL_TEST_RESULTS.md; no remote CI/dashboard or video is claimed.
 
-## 9. What is the payroll formula?
+## What is still needed for submission?
 
-Net salary equals base salary plus shift allowance minus deductions. Inputs are validated, and duplicate employee/month records are rejected by the component.
-
-## 10. What charts are included?
-
-Department Budget uses Chart.js to visualize income versus expenses and expense categories.
-
-## 11. Where is the database?
-
-There is **no database** in the academic MVP. MockData provides seeded examples; some services keep runtime state in memory, and Payroll/Budget use browser localStorage.
-
-## 12. What tests were run?
-
-The reported merged `master` build succeeded, and 135 Jasmine/Karma tests passed in Chrome. The project also requires a manual smoke test to verify cross-role browser interaction.
-
-## 13. What is the main current limitation?
-
-The frontend has no secure server-side authorization, persistent order/payment database, real payment processing or automatic refund. These would be essential for production use.
-
-## 14. What would you implement next?
-
-A backend REST API, relational database, authenticated role enforcement, persistent transactional wallet/order records, secure audit logs, automated E2E tests, and safe refunds.
+The actual LogRocket project ID/charts and evidence, owner review of the three-page report, the two-minute video, approval of the explicit Git manifest/pending merge, remote CI after push, accessible Drive link/sheet entry and confirmation of late-submission arrangements. The official PDF prints 12 December 2026; no extension was supplied.

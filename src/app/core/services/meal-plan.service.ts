@@ -1,100 +1,58 @@
 import { Injectable } from '@angular/core';
-import {
-  MealPlan,
-  MealSubscription,
-  User,
-} from '../models/campus.models';
-import { MockData } from './mock-data';
-import { Invoices } from './invoices';
-
+import { MealPlan, MealSubscription, User } from '../models/campus.models';
+import { Api } from './api';
+import { monitoring } from './monitoring';
+import { environment } from '../../../environments/environment';
+import { ApiPage } from '../models/pagination.models';
+export type SubscriptionPage = ApiPage<MealSubscription> & {
+  currentSubscription: MealSubscription | null;
+};
+interface Envelope<T> {
+  data: T;
+}
 export type MealPlanResult =
-  | { success: true; subscription: MealSubscription }
-  | { success: false; message: string };
-
-@Injectable({
-  providedIn: 'root',
-})
+  { success: true; subscription: MealSubscription } | { success: false; message: string };
+@Injectable({ providedIn: 'root' })
 export class MealPlanService {
-  private readonly subscriptions: MealSubscription[] = [];
-  private nextSubscriptionId = 1;
-
-  constructor(
-    private readonly mockData: MockData,
-    private readonly invoices: Invoices,
-  ) {}
-
-  getPlans(): MealPlan[] {
-    return [...this.mockData.mealPlans];
+  private pendingActivation?: { studentId: string; planId: string; key: string };
+  constructor(private readonly api: Api) {}
+  async getPlans(): Promise<MealPlan[]> {
+    return (await this.api.get<Envelope<MealPlan[]>>('meal-plans')).data;
   }
-
-  getCurrentSubscription(studentId: string): MealSubscription | undefined {
-    const today = new Date().toISOString().slice(0, 10);
-
-    return this.subscriptions.find(
-      subscription =>
-        subscription.studentId === studentId &&
-        subscription.startDate <= today &&
-        subscription.endDate >= today,
-    );
+  async getSubscriptionHistory(): Promise<MealSubscription[]> {
+    return this.api.getAll<MealSubscription>('meal-subscriptions');
   }
-
-  getSubscriptionHistory(studentId: string): MealSubscription[] {
-    return this.subscriptions
-      .filter(subscription => subscription.studentId === studentId)
-      .map(subscription => ({ ...subscription }));
+  getSubscriptionPage(page = 1): Promise<SubscriptionPage> {
+    return this.api.get(`meal-subscriptions?page=${page}`);
   }
-
-  activatePlan(user: User, mealPlanId: string): MealPlanResult {
-    if (user.role !== 'student') {
+  async activatePlan(user: User, id: string): Promise<MealPlanResult> {
+    if (user.role !== 'student')
+      return { success: false, message: 'Only students can activate a meal plan.' };
+    if (this.pendingActivation?.studentId !== user.id || this.pendingActivation.planId !== id) {
+      this.pendingActivation = { studentId: user.id, planId: id, key: crypto.randomUUID() };
+    }
+    const request = this.pendingActivation;
+    const start = performance.now();
+    try {
+      const response = await this.api.post<Envelope<MealSubscription>>(
+        `meal-plans/${encodeURIComponent(id)}/subscribe`,
+        {},
+        true,
+        { 'Idempotency-Key': request.key },
+      );
+      if (this.pendingActivation === request) this.pendingActivation = undefined;
+      monitoring.duration('MealPlanActivationCompleted', performance.now() - start, 'success');
+      return { success: true, subscription: response.data };
+    } catch (e) {
+      monitoring.duration('MealPlanActivationCompleted', performance.now() - start, 'error');
       return {
         success: false,
-        message: 'Only students can activate a meal plan.',
+        message:
+          (e as { error?: { message?: string } }).error?.message ?? 'Could not activate plan.',
       };
     }
-
-    if (this.getCurrentSubscription(user.id)) {
-      return {
-        success: false,
-        message: 'You already have an active meal plan.',
-      };
-    }
-
-    const plan = this.mockData.mealPlans.find(item => item.id === mealPlanId);
-
-    if (!plan) {
-      return { success: false, message: 'That meal plan could not be found.' };
-    }
-
-    const start = new Date();
-    const end = new Date(start);
-    end.setDate(end.getDate() + plan.durationDays);
-
-    // Generate the invoice first, so a failed invoice never creates a subscription.
-    const invoice = this.invoices.addInvoice(
-      user.id,
-      'meal-plan',
-      `Meal plan: ${plan.name}`,
-      plan.price,
-      end.toISOString().slice(0, 10),
-    );
-    if (!invoice) {
-      return { success: false, message: 'Could not create the meal-plan invoice.' };
-    }
-
-    const subscriptionId = `SUB${String(this.nextSubscriptionId++).padStart(4, '0')}`;
-
-    const subscription: MealSubscription = {
-      id: subscriptionId,
-      studentId: user.id,
-      mealPlanId: plan.id,
-      startDate: start.toISOString().slice(0, 10),
-      endDate: end.toISOString().slice(0, 10),
-      // Invoice integration is pending; this demo activation creates no invoice.
-      invoiceId: invoice.id,
-    };
-
-    this.subscriptions.push(subscription);
-
-    return { success: true, subscription };
+  }
+  async cancel(id: string): Promise<void> {
+    await this.api.delete(`meal-subscriptions/${encodeURIComponent(id)}`);
   }
 }

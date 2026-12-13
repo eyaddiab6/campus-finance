@@ -1,22 +1,31 @@
 import { CommonModule } from '@angular/common';
-import { Component, inject } from '@angular/core';
+import { FoodCart } from './food-cart';
+import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { Auth } from '../../core/services/auth';
 import { FoodItem, User } from '../../core/models/campus.models';
-import {
-  CartLine,
-  FoodStoreService,
-} from '../../core/services/food-store.service';
+import { CartLine, FoodStoreService } from '../../core/services/food-store.service';
+import { emptyPageMeta } from '../../core/models/pagination.models';
+import { financeError } from '../../core/services/finance.service';
 
 @Component({
   selector: 'app-food-ordering',
-  imports: [CommonModule],
+  imports: [FoodCart, CommonModule],
   templateUrl: './food-ordering.html',
   styleUrl: './food-ordering.scss',
 })
 export class FoodOrdering {
   private readonly auth = inject(Auth);
+  private readonly changeDetector = inject(ChangeDetectorRef);
+  catalogMeta = emptyPageMeta();
+  orderMeta = emptyPageMeta();
+  categoryOptions: string[] = [];
+  loading = true;
+  catalogLoading = false;
+  ordersLoading = false;
+  cartBusy = false;
+  private catalogRequest = 0;
 
-  readonly catalog: FoodItem[];
+  catalog: FoodItem[] = [];
   get currentUser(): User | undefined {
     const user = this.auth.currentUser();
     return user?.role === 'student' ? user : undefined;
@@ -28,92 +37,179 @@ export class FoodOrdering {
   cartTotal = 0;
   message = '';
   error = '';
+  orders: import('../../core/models/campus.models').FoodOrder[] = [];
+  checkoutInProgress = false;
 
   constructor(private readonly foodStore: FoodStoreService) {
-    this.catalog = this.foodStore.getCatalog();
-    this.refreshCart();
+    void this.load();
   }
 
   get categories(): string[] {
-    return ['All', ...new Set(this.catalog.map(item => item.category))];
+    return ['All', ...this.categoryOptions];
   }
 
   get filteredItems(): FoodItem[] {
-    const normalizedSearch = this.searchTerm.trim().toLowerCase();
-
-    return this.catalog.filter(item => {
-      const matchesCategory =
-        this.selectedCategory === 'All' ||
-        item.category === this.selectedCategory;
-      const matchesSearch =
-        normalizedSearch.length === 0 ||
-        item.name.toLowerCase().includes(normalizedSearch) ||
-        item.category.toLowerCase().includes(normalizedSearch);
-
-      return matchesCategory && matchesSearch;
-    });
+    return this.catalog;
   }
 
-  setSearch(value: string): void {
+  async setSearch(value: string): Promise<void> {
     this.searchTerm = value;
+    await this.changeCatalogPage(1);
   }
 
-  setCategory(value: string): void {
+  async setCategory(value: string): Promise<void> {
     this.selectedCategory = value;
+    await this.changeCatalogPage(1);
   }
 
-  addItem(item: FoodItem): void {
+  async addItem(item: FoodItem): Promise<void> {
+    if (this.cartBusy || this.checkoutInProgress || this.loading) return;
+    this.cartBusy = true;
     this.message = '';
     this.error = '';
 
-    if (!this.foodStore.addToCart(item.id)) {
-      this.error = `${item.name} is currently unavailable.`;
-      return;
+    try {
+      await this.foodStore.addToCart(item.id);
+      await this.refreshCart();
+    } catch (error) {
+      this.error = financeError(error);
+    } finally {
+      this.cartBusy = false;
+      this.changeDetector.markForCheck();
     }
-
-    this.refreshCart();
   }
 
-  changeQuantity(foodItemId: string, quantity: number): void {
+  async changeQuantity(foodItemId: string, quantity: number): Promise<void> {
+    if (this.cartBusy || this.checkoutInProgress || this.loading) return;
+    this.cartBusy = true;
     this.message = '';
     this.error = '';
 
-    if (!this.foodStore.setQuantity(foodItemId, quantity)) {
-      this.error = 'The quantity could not be updated.';
-      this.refreshCart();
-      return;
+    try {
+      await this.foodStore.setQuantity(foodItemId, quantity);
+      await this.refreshCart();
+    } catch (error) {
+      this.error = financeError(error);
+    } finally {
+      this.cartBusy = false;
+      this.changeDetector.markForCheck();
     }
-
-    this.refreshCart();
   }
 
-  removeItem(foodItemId: string): void {
-    this.foodStore.removeFromCart(foodItemId);
-    this.refreshCart();
+  async removeItem(foodItemId: string): Promise<void> {
+    if (this.cartBusy || this.checkoutInProgress || this.loading) return;
+    this.cartBusy = true;
+    this.error = '';
+    try {
+      await this.foodStore.removeFromCart(foodItemId);
+      await this.refreshCart();
+    } catch (error) {
+      this.error = financeError(error);
+    } finally {
+      this.cartBusy = false;
+      this.changeDetector.markForCheck();
+    }
   }
 
-  checkout(): void {
+  async checkout(): Promise<void> {
+    if (this.checkoutInProgress || this.cartBusy || this.loading) return;
     this.message = '';
     this.error = '';
 
     if (!this.currentUser) {
-      this.error = 'The demo student account could not be found.';
+      this.error = 'Please sign in with a student account.';
       return;
     }
 
-    const result = this.foodStore.checkout(this.currentUser);
-
-    if (result.success === false) {
-      this.error = result.message;
-      return;
+    this.checkoutInProgress = true;
+    try {
+      const result = await this.foodStore.checkout(this.currentUser);
+      if (result.success === false) {
+        this.error = result.message;
+        return;
+      }
+      this.message = `Order ${result.order.id} placed successfully.`;
+      const refreshes = await Promise.allSettled([this.refreshCart(), this.refreshOrders(1)]);
+      if (refreshes.some((result) => result.status === 'rejected'))
+        this.error = 'Order is confirmed, but some details could not be refreshed. Please reload.';
+    } catch (error) {
+      this.error = financeError(error);
+    } finally {
+      this.checkoutInProgress = false;
+      this.changeDetector.markForCheck();
     }
-
-    this.message = `Order ${result.order.id} placed successfully.`;
-    this.refreshCart();
   }
 
-  private refreshCart(): void {
-    this.cart = this.foodStore.getCart();
-    this.cartTotal = this.foodStore.getCartTotal();
+  private async load(): Promise<void> {
+    try {
+      const results = await Promise.allSettled([
+        this.loadCatalog(),
+        this.refreshCart(),
+        this.refreshOrders(),
+      ]);
+      if (results.some((result) => result.status === 'rejected'))
+        this.error = 'Unable to load cafeteria details. Please retry.';
+    } catch {
+      this.error = 'Unable to load the cafeteria menu.';
+    } finally {
+      this.loading = false;
+      this.changeDetector.markForCheck();
+    }
+  }
+  async changeCatalogPage(page: number): Promise<void> {
+    if (page < 1) return;
+    try {
+      await this.loadCatalog(page);
+    } catch (error) {
+      this.error = financeError(error);
+      this.changeDetector.markForCheck();
+    }
+  }
+  async changeOrderPage(page: number): Promise<void> {
+    if (this.ordersLoading || page < 1 || page > this.orderMeta.last_page) return;
+    try {
+      await this.refreshOrders(page);
+    } catch (error) {
+      this.error = financeError(error);
+      this.changeDetector.markForCheck();
+    }
+  }
+  private async loadCatalog(page = 1): Promise<void> {
+    const request = ++this.catalogRequest;
+    this.catalogLoading = true;
+    try {
+      const result = await this.foodStore.getCatalogPage(
+        page,
+        this.searchTerm.trim(),
+        this.selectedCategory,
+      );
+      if (request !== this.catalogRequest) return;
+      this.catalog = result.data;
+      this.catalogMeta = result.meta;
+      this.categoryOptions = result.meta.categories ?? [];
+    } catch (error) {
+      if (request === this.catalogRequest) throw error;
+    } finally {
+      if (request === this.catalogRequest) {
+        this.catalogLoading = false;
+        this.changeDetector.markForCheck();
+      }
+    }
+  }
+  private async refreshCart(): Promise<void> {
+    const result = await this.foodStore.getCartState();
+    this.cart = result.items;
+    this.cartTotal = result.total;
+  }
+  private async refreshOrders(page = 1): Promise<void> {
+    this.ordersLoading = true;
+    try {
+      const result = await this.foodStore.getOrdersPage(page);
+      this.orders = result.data;
+      this.orderMeta = result.meta;
+    } finally {
+      this.ordersLoading = false;
+      this.changeDetector.markForCheck();
+    }
   }
 }

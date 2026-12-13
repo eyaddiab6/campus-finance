@@ -1,9 +1,10 @@
 import { CommonModule } from '@angular/common';
-import { Component } from '@angular/core';
+import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { FoodItem, FoodOrder, OrderStatus } from '../../core/models/campus.models';
-import { MockData } from '../../core/services/mock-data';
 import { FoodStoreService } from '../../core/services/food-store.service';
+import { emptyPageMeta } from '../../core/models/pagination.models';
+import { financeError } from '../../core/services/finance.service';
 
 interface ManagedOrder extends FoodOrder {
   studentName: string;
@@ -16,79 +17,122 @@ interface ManagedOrder extends FoodOrder {
   styleUrl: './cafeteria-orders.scss',
 })
 export class CafeteriaOrders {
-  readonly foodItems: FoodItem[];
+  foodItems: FoodItem[] = [];
+  private orderState: ManagedOrder[] = [];
   searchText = '';
   selectedStatus = 'all';
   message = '';
+  error = '';
+  loading = true;
+  busy = false;
+  meta = emptyPageMeta();
+  private readonly changeDetector = inject(ChangeDetectorRef);
+  private summary = { totalOrders: 0, pendingOrders: 0, activeOrders: 0, completedRevenue: 0 };
 
-  readonly statuses: OrderStatus[] = [
-    'pending', 'preparing', 'ready', 'completed', 'cancelled',
-  ];
+  readonly statuses: OrderStatus[] = ['pending', 'preparing', 'ready', 'completed', 'cancelled'];
 
-  constructor(
-    private readonly mockData: MockData,
-    private readonly foodStore: FoodStoreService,
-  ) {
-    this.foodItems = this.foodStore.getCatalog();
+  constructor(private readonly foodStore: FoodStoreService) {
+    void this.refresh();
   }
 
   // Re-read shared service on change detection; checkout and staff use ONE ledger.
   get orders(): ManagedOrder[] {
-    return this.foodStore.getAllOrders().map(order => ({
-      ...order,
-      studentName: this.mockData.users.find(user => user.id === order.studentId)?.fullName
-        ?? order.studentId,
-    }));
+    return this.orderState;
   }
 
   get filteredOrders(): ManagedOrder[] {
-    const search = this.searchText.trim().toLowerCase();
-    return this.orders.filter(order =>
-      (this.selectedStatus === 'all' || order.status === this.selectedStatus) &&
-      (!search || order.id.toLowerCase().includes(search) ||
-        order.studentId.toLowerCase().includes(search) ||
-        order.studentName.toLowerCase().includes(search)),
-    );
+    return this.orders;
   }
 
-  get totalOrders(): number { return this.orders.length; }
+  get totalOrders(): number {
+    return this.summary.totalOrders;
+  }
   get pendingOrders(): number {
-    return this.orders.filter(order => order.status === 'pending').length;
+    return this.summary.pendingOrders;
   }
   get activeOrders(): number {
-    return this.orders.filter(order => order.status === 'preparing' || order.status === 'ready').length;
+    return this.summary.activeOrders;
   }
   get completedRevenue(): number {
-    return this.orders.filter(order => order.status === 'completed')
-      .reduce((sum, order) => sum + order.totalAmount, 0);
+    return this.summary.completedRevenue;
   }
 
   getFoodName(foodItemId: string): string {
-    return this.foodItems.find(item => item.id === foodItemId)?.name ?? foodItemId;
+    return this.foodItems.find((item) => item.id === foodItemId)?.name ?? foodItemId;
   }
 
   getOrderItems(order: ManagedOrder): string {
-    return order.items.map(item => `${this.getFoodName(item.foodItemId)} × ${item.quantity}`).join(', ');
+    return order.items
+      .map((item) => `${item.name ?? this.getFoodName(item.foodItemId)} × ${item.quantity}`)
+      .join(', ');
   }
 
-  updateStatus(order: ManagedOrder, status: OrderStatus): void {
-    const updated = this.foodStore.updateOrderStatus(order.id, status);
-    this.message = updated
-      ? `Order ${order.id} updated to ${status}.`
-      : `Cannot change order ${order.id} from ${order.status} to ${status}.`;
+  async updateStatus(order: ManagedOrder, status: OrderStatus): Promise<void> {
+    if (this.busy || this.loading) return;
+    this.busy = true;
+    this.error = '';
+    this.message = '';
+    try {
+      await this.foodStore.updateOrderStatus(order.id, status);
+      this.message = `Order ${order.id} updated to ${status}.`;
+      await this.refresh();
+    } catch (error) {
+      this.error = financeError(error);
+    } finally {
+      this.busy = false;
+      this.changeDetector.markForCheck();
+    }
   }
 
-  cancelOrder(order: ManagedOrder): void {
-    const cancelled = this.foodStore.updateOrderStatus(order.id, 'cancelled');
-    this.message = cancelled
-      ? `Order ${order.id} cancelled successfully.`
-      : `Order ${order.id} cannot be cancelled.`;
+  async cancelOrder(order: ManagedOrder): Promise<void> {
+    await this.updateStatus(order, 'cancelled');
+  }
+  async applyFilters(): Promise<void> {
+    if (this.loading || this.busy) return;
+    await this.refresh(1);
+  }
+  async changePage(page: number): Promise<void> {
+    if (this.loading || this.busy || page < 1 || page > this.meta.last_page) return;
+    await this.refresh(page);
+  }
+  private async refresh(page = this.meta.current_page): Promise<void> {
+    this.loading = true;
+    this.error = '';
+    try {
+      const filters = {
+        search: this.searchText.trim() || undefined,
+        status: this.selectedStatus === 'all' ? undefined : this.selectedStatus,
+      };
+      const [result, summary] = await Promise.all([
+        this.foodStore.getOrdersPage(page, filters),
+        this.foodStore.getOrderSummary(filters),
+      ]);
+      this.meta = result.meta;
+      this.summary = summary;
+      this.orderState = result.data.map((order) => ({
+        ...order,
+        studentName: (order as FoodOrder & { studentName?: string }).studentName ?? order.studentId,
+      }));
+      if (page > result.meta.last_page) {
+        await this.refresh(result.meta.last_page);
+      }
+    } catch (error) {
+      this.error = this.message
+        ? 'Order update is confirmed, but the queue could not be refreshed. Please reload.'
+        : financeError(error);
+    } finally {
+      this.loading = false;
+      this.changeDetector.markForCheck();
+    }
   }
 
   getNextStatus(status: OrderStatus): OrderStatus | null {
     const transitions: Record<OrderStatus, OrderStatus | null> = {
-      pending: 'preparing', preparing: 'ready', ready: 'completed',
-      completed: null, cancelled: null,
+      pending: 'preparing',
+      preparing: 'ready',
+      ready: 'completed',
+      completed: null,
+      cancelled: null,
     };
     return transitions[status];
   }

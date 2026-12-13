@@ -1,14 +1,8 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Auth } from '../../core/services/auth';
-import type { UserRole } from '../../core/models/campus.models';
-
-interface DashboardLink {
-  label: string;
-  description: string;
-  url: string;
-  roles: UserRole[];
-}
+import { SignupProfileService } from '../../core/services/signup-profile.service';
+import { moduleLinks } from '../../core/navigation';
 
 @Component({
   selector: 'app-home',
@@ -19,24 +13,29 @@ interface DashboardLink {
 export class Home {
   readonly auth = inject(Auth);
   private readonly router = inject(Router);
+  private readonly signupProfile = inject(SignupProfileService);
+  readonly loggingOut = signal(false);
+  readonly logoutError = signal('');
 
-  readonly links: DashboardLink[] = [
-    { label: 'Student Fees', description: 'Tuition invoices and payment records', url: '/student-fees', roles: ['student', 'accounting', 'admin'] },
-    { label: 'Digital Wallet', description: 'Balance and spending', url: '/wallet', roles: ['student'] },
-    { label: 'Food Ordering', description: 'Browse the campus food menu', url: '/food-ordering', roles: ['student'] },
-    { label: 'Meal Plans', description: 'Cafeteria subscriptions', url: '/meal-plans', roles: ['student'] },
-    { label: 'Payroll', description: 'Manage employee salary records', url: '/payroll', roles: ['admin', 'accounting'] },
-    { label: 'Department Budget', description: 'Review income and expenditure', url: '/department-budget', roles: ['admin', 'accounting'] },
-    { label: 'Cafeteria Orders', description: 'Track cafeteria order fulfilment', url: '/cafeteria-orders', roles: ['admin', 'cafeteria-staff'] },
-  ];
+  readonly links = moduleLinks;
 
   readonly availableLinks = computed(() => {
     const role = this.auth.currentUser()?.role;
-    return role ? this.links.filter(link => link.roles.includes(role)) : [];
+    return role ? this.links.filter((link) => link.roles.includes(role)) : [];
   });
 
-  logout(): void {
-    this.auth.logout();
-    void this.router.navigateByUrl('/login');
+  async logout(): Promise<void> {
+    if (this.loggingOut()) return;
+    this.loggingOut.set(true);
+    this.logoutError.set('');
+    try {
+      await this.auth.logout();
+      this.signupProfile.clearPrivateSession();
+      await this.router.navigateByUrl('/login');
+    } catch {
+      this.logoutError.set('The server could not confirm logout. Please retry.');
+    } finally {
+      this.loggingOut.set(false);
+    }
   }
 }

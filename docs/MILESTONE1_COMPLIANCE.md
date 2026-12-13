@@ -1,3 +1,7 @@
+# Historical Milestone 1 snapshot
+
+This document records the frontend-only Milestone 1 state and is retained as history. It does not describe the current Milestone 2 branch. See [the current architecture](ARCHITECTURE.md), [API contract](MILESTONE2_API_CONTRACT.md), and [testing record](TESTING.md).
+
 # ICS 511 Milestone 1 - Compliance and Submission Guide
 
 **Assignment source:** ICS 511, Web Programming, Winter 2026, Milestone 1; deadline **14 November 2026**.

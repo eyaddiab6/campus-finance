@@ -5,7 +5,7 @@
 | Member | Primary work | Integration responsibilities |
 | --- | --- | --- |
 | **Eyad** | Login/signup/profile, Auth service, guards, Student Fees, invoice creation and payment history, role-aware Home | Shared integration, merged workflows, validation of full team build/tests |
-| **Yassin** | Digital Wallet, wallet transactions, food catalog/cart/checkout, Meal Plans | Checkout-wallet coordination; authenticated student identity; meal-plan invoice linkage |
+| **Yassin** | Digital Wallet, wallet transactions, food catalog/cart/checkout, Meal Plans | Checkout-wallet coordination; authenticated student identity; wallet-funded meal-plan receipts without a new unpaid invoice |
 | **Ali** | Payroll, Department Budget, Cafeteria Orders | Connecting staff order management to the shared FoodStoreService |
 
 The contribution matrix describes module ownership, not a claim that every line was written by one person; integration fixes were applied across branches.

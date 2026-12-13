@@ -1,24 +1,27 @@
-
 <div class="orders-page">
   <div class="page-heading">
     <div>
       <p class="eyebrow">CAFETERIA MANAGEMENT</p>
       <h1>Cafeteria Orders</h1>
-      <p class="subtitle">
-        Monitor student orders and manage their preparation status.
-      </p>
+      <p class="subtitle">Monitor student orders and manage their preparation status.</p>
     </div>
   </div>
 
   @if (message) {
     <div class="success-message">{{ message }}</div>
   }
+  @if (error) {
+    <p role="alert">{{ error }}</p>
+  }
+  @if (loading) {
+    <p role="status">Loading cafeteria orders...</p>
+  }
 
   <section class="summary-grid">
     <div class="summary-card">
       <span>Total Orders</span>
       <strong>{{ totalOrders }}</strong>
-      <small>All registered orders</small>
+      <small>All matching orders, across every page</small>
     </div>
 
     <div class="summary-card">
@@ -35,7 +38,7 @@
 
     <div class="summary-card">
       <span>Completed Revenue</span>
-      <strong>{{ completedRevenue | number:'1.2-2' }} EGP</strong>
+      <strong>{{ completedRevenue | number: '1.2-2' }} EGP</strong>
       <small>From completed orders</small>
     </div>
   </section>
@@ -52,16 +55,24 @@
       <input
         type="text"
         [(ngModel)]="searchText"
+        [disabled]="loading || busy"
         placeholder="Search by order ID or student..."
         aria-label="Search orders"
       />
 
-      <select [(ngModel)]="selectedStatus" aria-label="Filter by status">
+      <select
+        [(ngModel)]="selectedStatus"
+        [disabled]="loading || busy"
+        aria-label="Filter by status"
+      >
         <option value="all">All statuses</option>
         @for (status of statuses; track status) {
           <option [value]="status">{{ status | titlecase }}</option>
         }
       </select>
+      <button type="button" [disabled]="loading || busy" (click)="applyFilters()">
+        Apply filters
+      </button>
     </div>
 
     <div class="table-wrapper">
@@ -82,7 +93,9 @@
         <tbody>
           @for (order of filteredOrders; track order.id) {
             <tr>
-              <td><strong>{{ order.id }}</strong></td>
+              <td>
+                <strong>{{ order.id }}</strong>
+              </td>
 
               <td>
                 <strong>{{ order.studentName }}</strong>
@@ -91,11 +104,9 @@
 
               <td class="items-cell">{{ getOrderItems(order) }}</td>
 
-              <td class="amount">
-                {{ order.totalAmount | number:'1.2-2' }} EGP
-              </td>
+              <td class="amount">{{ order.totalAmount | number: '1.2-2' }} EGP</td>
 
-              <td>{{ order.createdAt | date:'short' }}</td>
+              <td>{{ order.createdAt | date: 'short' }}</td>
 
               <td>
                 <span
@@ -114,6 +125,7 @@
                 @if (getNextStatus(order.status); as nextStatus) {
                   <button
                     class="update-button"
+                    [disabled]="loading || busy"
                     (click)="updateStatus(order, nextStatus)"
                   >
                     {{ nextStatus | titlecase }}
@@ -124,12 +136,10 @@
               </td>
 
               <td>
-                @if (
-                  order.status !== 'completed' &&
-                  order.status !== 'cancelled'
-                ) {
+                @if (order.status !== 'completed' && order.status !== 'cancelled') {
                   <button
                     class="cancel-button"
+                    [disabled]="loading || busy"
                     (click)="cancelOrder(order)"
                   >
                     Cancel
@@ -149,5 +159,25 @@
         </tbody>
       </table>
     </div>
+    <nav aria-label="Cafeteria order pages">
+      <button
+        type="button"
+        [disabled]="loading || busy || meta.current_page <= 1"
+        (click)="changePage(meta.current_page - 1)"
+      >
+        Previous orders
+      </button>
+      <span
+        >Page {{ meta.current_page }} of {{ meta.last_page }} · {{ meta.total }} matching
+        orders</span
+      >
+      <button
+        type="button"
+        [disabled]="loading || busy || meta.current_page >= meta.last_page"
+        (click)="changePage(meta.current_page + 1)"
+      >
+        Next orders
+      </button>
+    </nav>
   </section>
 </div>

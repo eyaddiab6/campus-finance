@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Auth } from './auth';
 
-/** Additional data for the short-lived student sign-up demo. */
+/** Optional tab-local preferences, separate from the server-owned account. */
 export interface DemoSignupProfile {
   userId: string;
   username: string;
@@ -21,10 +21,13 @@ export class SignupProfileService {
   save(input: Omit<DemoSignupProfile, 'userId'>): boolean {
     const user = this.auth.currentUser();
     if (!user || user.role !== 'student') return false;
-    if (!/^[A-Za-z0-9_]{3,20}$/.test(input.username)) return false;
+    if (!/^[A-Za-z0-9_-]{3,32}$/.test(input.username)) return false;
     if (input.cardLast4 && !/^\d{4}$/.test(input.cardLast4)) return false;
     if (!this.allowedPreferences.includes(input.foodPreference)) return false;
-    if (input.pictureDataUrl && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(input.pictureDataUrl)) {
+    if (
+      input.pictureDataUrl &&
+      !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(input.pictureDataUrl)
+    ) {
       return false;
     }
     const profile: DemoSignupProfile = { ...input, userId: user.id };
@@ -44,17 +47,29 @@ export class SignupProfileService {
       const stored = sessionStorage.getItem(this.sessionKey);
       if (!stored) return null;
       const data: unknown = JSON.parse(stored);
-      if (!data || typeof data !== 'object' || !('userId' in data) || data.userId !== user.id ||
-          !('username' in data) || typeof data.username !== 'string' ||
-          !('pictureDataUrl' in data) || typeof data.pictureDataUrl !== 'string' ||
-          !('cardLast4' in data) || typeof data.cardLast4 !== 'string' ||
-          !('foodPreference' in data) || typeof data.foodPreference !== 'string') return null;
+      if (
+        !data ||
+        typeof data !== 'object' ||
+        !('userId' in data) ||
+        data.userId !== user.id ||
+        !('username' in data) ||
+        typeof data.username !== 'string' ||
+        !('pictureDataUrl' in data) ||
+        typeof data.pictureDataUrl !== 'string' ||
+        !('cardLast4' in data) ||
+        typeof data.cardLast4 !== 'string' ||
+        !('foodPreference' in data) ||
+        typeof data.foodPreference !== 'string'
+      )
+        return null;
       const profile = data as DemoSignupProfile;
       const preference = this.getFoodPreference();
       return {
         ...profile,
-        foodPreference: preference && this.allowedPreferences.includes(preference)
-          ? preference : profile.foodPreference,
+        foodPreference:
+          preference && this.allowedPreferences.includes(preference)
+            ? preference
+            : profile.foodPreference,
       };
     } catch {
       return null;
@@ -69,14 +84,21 @@ export class SignupProfileService {
   }
 
   getFoodPreference(): string | null {
-    const item = document.cookie.split('; ').find(part => part.startsWith(`${this.cookieName}=`));
+    const item = document.cookie.split('; ').find((part) => part.startsWith(`${this.cookieName}=`));
     if (!item) return null;
-    try { return decodeURIComponent(item.slice(this.cookieName.length + 1)); }
-    catch { return null; }
+    try {
+      return decodeURIComponent(item.slice(this.cookieName.length + 1));
+    } catch {
+      return null;
+    }
   }
 
   clearPrivateSession(): void {
-    sessionStorage.removeItem(this.sessionKey);
+    try {
+      sessionStorage.removeItem(this.sessionKey);
+    } catch {
+      /* Optional local metadata cannot block logout. */
+    }
     // Preference cookie deliberately remains to remember a non-sensitive choice.
   }
 }

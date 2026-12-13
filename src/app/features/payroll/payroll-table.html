@@ -1,0 +1,62 @@
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>Employee</th>
+                <th>Month</th>
+                <th>Base Salary</th>
+                <th>Allowance</th>
+                <th>Deductions</th>
+                <th>Net Salary</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              @for (record of records; track record.id) {
+                <tr>
+                  <td>
+                    <strong>{{ record.employeeName }}</strong>
+                    <small class="table-id"
+                      >{{ record.employeeCode }} · {{ record.departmentName }}</small
+                    >
+                  </td>
+
+                  <td>{{ record.month }}</td>
+
+                  <td>
+                    {{ record.baseSalary | number: '1.2-2' }}
+                  </td>
+
+                  <td>{{ record.shiftAllowance | number: '1.2-2' }}</td>
+
+                  <td>{{ record.deductions | number: '1.2-2' }}</td>
+
+                  <td class="net-salary">{{ record.netSalary | number: '1.2-2' }} EGP</td>
+
+                  <td>
+                    <span class="status" [class.paid]="record.status === 'paid'">
+                      {{ record.status }}
+                    </span>
+                  </td>
+
+                  <td>
+                    @if (record.status === 'pending') {
+                      <button class="paid-button" [disabled]="busy" (click)="paid.emit(record)">Mark Paid</button>
+                    } @else {
+                      <span class="completed-text">Completed</span>
+                    }
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="8" class="empty-message">
+                    No payroll records found for this month.
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
