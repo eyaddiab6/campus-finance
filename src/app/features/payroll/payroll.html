@@ -1,260 +1,260 @@
-
-<div class="payroll-page">
-  <div class="page-heading">
-    <div>
-      <p class="eyebrow">FINANCE MANAGEMENT</p>
-      <h1>Staff Payroll</h1>
-      <p class="subtitle">
-        Manage employee salaries and monthly payroll records.
-      </p>
-    </div>
-
-    <button class="report-button" (click)="downloadMonthlyReport()">
-      Download JSON Report
-    </button>
-  </div>
-
-  @if (message) {
-    <div class="success-message">{{ message }}</div>
-  }
-
-  @if (errorMessage) {
-    <div class="error-message">{{ errorMessage }}</div>
-  }
-
-  <section class="summary-grid">
-    <div class="summary-card">
-      <span>Total Payroll</span>
-      <strong>{{ totalPayroll | number:'1.2-2' }} EGP</strong>
-      <small>For selected month</small>
-    </div>
-
-    <div class="summary-card">
-      <span>Pending Payments</span>
-      <strong>{{ pendingPayroll | number:'1.2-2' }} EGP</strong>
-      <small>Awaiting payment</small>
-    </div>
-
-    <div class="summary-card">
-      <span>Paid Salaries</span>
-      <strong>{{ paidPayroll | number:'1.2-2' }} EGP</strong>
-      <small>Successfully paid</small>
-    </div>
-
-    <div class="summary-card">
-      <span>Employees</span>
-      <strong>{{ employees.length }}</strong>
-      <small>Registered staff members</small>
-    </div>
-  </section>
-
-  <section class="panel">
-    <div class="section-heading">
+@if (canManage) {
+  <div class="payroll-page">
+    <div class="page-heading">
       <div>
-        <h2>Employee Management</h2>
-        <p>Select an employee to update their salary.</p>
+        <p class="eyebrow">FINANCE MANAGEMENT</p>
+        <h1>Staff Payroll</h1>
+        <p class="subtitle">Manage employee salaries and monthly payroll records.</p>
       </div>
 
-      <input
-        type="text"
-        placeholder="Search employees..."
-        [(ngModel)]="searchText"
-        aria-label="Search employees"
-      />
+      <button class="report-button" [disabled]="loading || busy" (click)="downloadMonthlyReport()">
+        Download JSON Report
+      </button>
     </div>
 
-    <div class="employee-list">
-      @for (employee of filteredEmployees; track employee.id) {
-        <button
-          class="employee-item"
-          [class.selected]="selectedEmployeeId === employee.id"
-          (click)="selectEmployee(employee)"
-        >
-          <span class="employee-avatar">
-            {{ employee.fullName.charAt(0) }}
-          </span>
+    @if (message) {
+      <div class="success-message" role="status">{{ message }}</div>
+    }
 
-          <span class="employee-info">
-            <strong>{{ employee.fullName }}</strong>
-            <small>{{ employee.id }}</small>
-          </span>
+    @if (errorMessage) {
+      <div class="error-message" role="alert">{{ errorMessage }}</div>
+    }
 
-          <strong class="employee-salary">
-            {{ employee.baseSalary | number:'1.2-2' }} EGP
-          </strong>
-        </button>
-      } @empty {
-        <p class="empty-message">No employees found.</p>
-      }
-    </div>
-
-    @if (selectedEmployee) {
-      <div class="salary-editor">
-        <div>
-          <h3>Update Base Salary</h3>
-          <p>Employee: {{ selectedEmployee.fullName }}</p>
+    @if (loading) {
+      <p role="status">Loading payroll data...</p>
+    }
+    @if (busy) {
+      <p role="status">Processing request...</p>
+    }
+    <fieldset [disabled]="loading || busy" style="border: 0; padding: 0; margin: 0; min-width: 0">
+      <section class="summary-grid">
+        <div class="summary-card">
+          <span>Total Payroll</span>
+          <strong>{{ totalPayroll | number: '1.2-2' }} EGP</strong>
+          <small>For selected month</small>
         </div>
 
-        <div class="salary-form">
-          <input
-            type="number"
-            min="1"
-            [(ngModel)]="newBaseSalary"
-            aria-label="New base salary"
-          />
+        <div class="summary-card">
+          <span>Pending Payments</span>
+          <strong>{{ pendingPayroll | number: '1.2-2' }} EGP</strong>
+          <small>Awaiting payment</small>
+        </div>
 
-          <button class="primary-button" (click)="updateBaseSalary()">
-            Save Salary
+        <div class="summary-card">
+          <span>Paid Salaries</span>
+          <strong>{{ paidPayroll | number: '1.2-2' }} EGP</strong>
+          <small>Successfully paid</small>
+        </div>
+
+        <div class="summary-card">
+          <span>Employees</span>
+          <strong>{{ employeeCount }}</strong>
+          <small>Registered staff members</small>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="section-heading">
+          <div>
+            <h2>Employee Management</h2>
+            <p>
+              Create employees or select one to edit their record. Archived employees retain salary
+              history.
+            </p>
+          </div>
+
+          <input
+            type="text"
+            placeholder="Search employees..."
+            [(ngModel)]="searchText"
+            aria-label="Search employees"
+          />
+          <button class="primary-button" (click)="applyFilters()">Apply search</button>
+        </div>
+
+        <div class="payroll-form">
+          <label>Employee code<input [(ngModel)]="newEmployeeCode" maxlength="30" /></label>
+          <label>Full name<input [(ngModel)]="newEmployeeName" maxlength="150" /></label>
+          <label
+            >Department<select [(ngModel)]="newEmployeeDepartmentId">
+              @for (department of activeDepartments; track department.id) {
+                <option [value]="department.id">{{ department.name }}</option>
+              }
+            </select></label
+          >
+          <label
+            >Base salary (EGP)<input
+              type="number"
+              min="0.01"
+              step="0.01"
+              [(ngModel)]="newEmployeeSalary"
+          /></label>
+          <button class="primary-button" (click)="createEmployee()">Add Employee</button>
+        </div>
+
+        <div class="employee-list">
+          @for (employee of filteredEmployees; track employee.id) {
+            <button
+              class="employee-item"
+              [class.selected]="selectedEmployeeId === employee.id"
+              (click)="selectEmployee(employee)"
+            >
+              <span class="employee-avatar">
+                {{ employee.fullName.charAt(0) }}
+              </span>
+
+              <span class="employee-info">
+                <strong>{{ employee.fullName }}</strong>
+                <small
+                  >{{ employee.code }} · {{ employee.departmentName }}
+                  {{ employee.active ? '' : '(Inactive)' }}</small
+                >
+              </span>
+
+              <strong class="employee-salary">
+                {{ employee.baseSalary | number: '1.2-2' }} EGP
+              </strong>
+            </button>
+          } @empty {
+            <p class="empty-message">No employees found.</p>
+          }
+        </div>
+        <div class="section-heading" aria-label="Employee pages">
+          <button
+            class="primary-button"
+            [disabled]="employeePage <= 1"
+            (click)="changeEmployeePage(employeePage - 1)"
+          >
+            Previous employees
+          </button>
+          <span>Page {{ employeePage }} of {{ employeeLastPage }}</span>
+          <button
+            class="primary-button"
+            [disabled]="employeePage >= employeeLastPage"
+            (click)="changeEmployeePage(employeePage + 1)"
+          >
+            Next employees
           </button>
         </div>
-      </div>
-    }
-  </section>
 
-  <section class="panel">
-    <div class="section-heading">
-      <div>
-        <h2>Generate Monthly Payroll</h2>
-        <p>Calculate an employee's net salary.</p>
-      </div>
-    </div>
+        @if (selectedEmployee) {
+          <div class="payroll-form">
+            <label>Full name<input [(ngModel)]="employeeName" maxlength="150" /></label>
+            <label
+              >Department<select [(ngModel)]="employeeDepartmentId">
+                @for (department of activeDepartments; track department.id) {
+                  <option [value]="department.id">{{ department.name }}</option>
+                }
+              </select></label
+            >
+            <button class="paid-button" (click)="archiveEmployee()">Archive Employee</button>
+          </div>
+          <div class="salary-editor">
+            <div>
+              <h3>Update Base Salary</h3>
+              <p>Employee: {{ selectedEmployee.fullName }}</p>
+            </div>
 
-    @if (selectedEmployee) {
-      <div class="selected-employee">
-        <span>Selected employee</span>
-        <strong>{{ selectedEmployee.fullName }}</strong>
-        <span>
-          Base salary:
-          {{ selectedEmployee.baseSalary | number:'1.2-2' }} EGP
-        </span>
-      </div>
+            <div class="salary-form">
+              <input
+                type="number"
+                min="1"
+                step="0.01"
+                [(ngModel)]="newBaseSalary"
+                aria-label="New base salary"
+              />
 
-      <div class="payroll-form">
-        <label>
-          Payroll Month
-          <input type="month" [(ngModel)]="selectedMonth" />
-        </label>
+              <button class="primary-button" (click)="updateBaseSalary()">Save Employee</button>
+            </div>
+          </div>
+        }
+      </section>
 
-        <label>
-          Allowances (EGP)
-          <input
-            type="number"
-            min="0"
-            [(ngModel)]="allowance"
-          />
-        </label>
-
-        <label>
-          Deductions (EGP)
-          <input
-            type="number"
-            min="0"
-            [(ngModel)]="deductions"
-          />
-        </label>
-
-        <div class="calculation">
-          <span>Estimated Net Salary</span>
-          <strong>
-            {{ (selectedEmployee.baseSalary + allowance - deductions) | number:'1.2-2' }} EGP
-          </strong>
+      <section class="panel">
+        <div class="section-heading">
+          <div>
+            <h2>Generate Monthly Payroll</h2>
+            <p>Calculate an employee's net salary.</p>
+          </div>
         </div>
 
-        <button
-          class="primary-button generate-button"
-          (click)="generatePayroll()"
-        >
-          Generate Payroll
-        </button>
-      </div>
-    } @else {
-      <p class="empty-message">
-        No employees available.
-      </p>
-    }
-  </section>
+        @if (selectedEmployee) {
+          <div class="selected-employee">
+            <span>Selected employee</span>
+            <strong>{{ selectedEmployee.fullName }}</strong>
+            <span>
+              Base salary:
+              {{ selectedEmployee.baseSalary | number: '1.2-2' }} EGP
+            </span>
+          </div>
 
-  <section class="panel">
-    <div class="section-heading">
-      <div>
-        <h2>Payroll Records</h2>
-        <p>Review and manage employee salary payments.</p>
-      </div>
+          <div class="payroll-form">
+            <label>
+              Payroll Month
+              <input type="month" [(ngModel)]="selectedMonth" />
+            </label>
 
-      <label class="month-filter">
-        Filter by month
-        <input type="month" [(ngModel)]="filterMonth" />
-      </label>
-    </div>
+            <label>
+              Total Shift Allowance (EGP)
+              <input type="number" min="0" [(ngModel)]="allowance" />
+            </label>
 
-    <div class="table-wrapper">
-      <table>
-        <thead>
-          <tr>
-            <th>Employee</th>
-            <th>Month</th>
-            <th>Base Salary</th>
-            <th>Allowance</th>
-            <th>Deductions</th>
-            <th>Net Salary</th>
-            <th>Status</th>
-            <th>Action</th>
-          </tr>
-        </thead>
+            <label>
+              Deductions (EGP)
+              <input type="number" min="0" [(ngModel)]="deductions" />
+            </label>
 
-        <tbody>
-          @for (record of filteredRecords; track record.id) {
-            <tr>
-              <td>
-                <strong>{{ getEmployeeName(record.employeeId) }}</strong>
-                <small class="table-id">{{ record.employeeId }}</small>
-              </td>
+            <div class="calculation">
+              <span>Estimated Net Salary</span>
+              <strong> {{ estimatedSalary | number: '1.2-2' }} EGP </strong>
+            </div>
 
-              <td>{{ record.month }}</td>
+            <button class="primary-button generate-button" (click)="generatePayroll()">
+              Generate Payroll
+            </button>
+          </div>
+        } @else {
+          <p class="empty-message">No employees available.</p>
+        }
+      </section>
 
-              <td>
-                {{ getBaseSalary(record.employeeId) | number:'1.2-2' }}
-              </td>
+      <section class="panel">
+        <div class="section-heading">
+          <div>
+            <h2>Payroll Records</h2>
+            <p>Review and manage employee salary payments.</p>
+          </div>
 
-              <td>{{ record.shiftAllowance | number:'1.2-2' }}</td>
+          <label class="month-filter">
+            Filter by month
+            <input type="month" [(ngModel)]="filterMonth" (ngModelChange)="applyFilters()" />
+          </label>
+        </div>
 
-              <td>{{ record.deductions | number:'1.2-2' }}</td>
-
-              <td class="net-salary">
-                {{ record.netSalary | number:'1.2-2' }} EGP
-              </td>
-
-              <td>
-                <span
-                  class="status"
-                  [class.paid]="record.status === 'paid'"
-                >
-                  {{ record.status }}
-                </span>
-              </td>
-
-              <td>
-                @if (record.status === 'pending') {
-                  <button
-                    class="paid-button"
-                    (click)="markAsPaid(record)"
-                  >
-                    Mark Paid
-                  </button>
-                } @else {
-                  <span class="completed-text">Completed</span>
-                }
-              </td>
-            </tr>
-          } @empty {
-            <tr>
-              <td colspan="8" class="empty-message">
-                No payroll records found for this month.
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-  </section>
-</div>
+<app-payroll-table [records]="filteredRecords" [busy]="loading || busy" (paid)="markAsPaid($event)" />
+        <div class="section-heading" aria-label="Payroll pages">
+          <button
+            class="primary-button"
+            [disabled]="recordsPage <= 1"
+            (click)="changeRecordsPage(recordsPage - 1)"
+          >
+            Previous records
+          </button>
+          <span
+            >Page {{ recordsPage }} of {{ recordsLastPage }} · {{ summary.recordCount }} matching
+            records</span
+          >
+          <button
+            class="primary-button"
+            [disabled]="recordsPage >= recordsLastPage"
+            (click)="changeRecordsPage(recordsPage + 1)"
+          >
+            Next records
+          </button>
+        </div>
+      </section>
+    </fieldset>
+  </div>
+} @else {
+  <p role="alert">Payroll access requires accounting or admin.</p>
+}

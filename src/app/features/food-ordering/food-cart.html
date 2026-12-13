@@ -1,0 +1,68 @@
+    <aside class="cart-panel" aria-labelledby="cart-title">
+      <div class="cart-heading">
+        <div>
+          <p class="eyebrow">YOUR ORDER</p>
+          <h2 id="cart-title">Shopping cart</h2>
+        </div>
+        <span class="cart-count">{{ cart.length }}</span>
+      </div>
+
+      @if (cart.length === 0) {
+        <div class="cart-empty">
+          <p>Your cart is empty</p>
+          <span>Add an item from the menu to get started.</span>
+        </div>
+      } @else {
+        <ul class="cart-list">
+          @for (line of cart; track line.foodItem.id) {
+            <li class="cart-line">
+              <div class="cart-line-info">
+                <strong>{{ line.foodItem.name }}</strong>
+                <span>
+                  {{ line.foodItem.price | currency: 'EGP' : 'symbol' : '1.2-2' }}
+                  each
+                </span>
+              </div>
+
+              <div class="quantity-control">
+                <label [for]="'quantity-' + line.foodItem.id">Qty</label>
+                <input
+                  [id]="'quantity-' + line.foodItem.id"
+                  type="number"
+                  min="1"
+                  step="1"
+                  [value]="line.quantity"
+                  [disabled]="busy"
+                  (change)="quantityChanged.emit({ id: line.foodItem.id, quantity: $any($event.target).valueAsNumber })"
+                />
+              </div>
+
+              <button
+                class="remove-button"
+                [disabled]="busy"
+                type="button"
+                (click)="removed.emit(line.foodItem.id)"
+                [attr.aria-label]="'Remove ' + line.foodItem.name + ' from cart'"
+              >
+                Remove
+              </button>
+            </li>
+          }
+        </ul>
+
+        <div class="cart-total">
+          <span>Total</span>
+          <strong>{{ cartTotal | currency: 'EGP' : 'symbol' : '1.2-2' }}</strong>
+        </div>
+
+        <button
+          class="checkout-button"
+          type="button"
+          (click)="checkoutRequested.emit()"
+          [disabled]="busy"
+        >
+          {{ checkoutInProgress ? 'Processing…' : 'Checkout with wallet' }}
+        </button>
+        <p class="checkout-note">Payment will be deducted from your demo wallet.</p>
+      }
+    </aside>

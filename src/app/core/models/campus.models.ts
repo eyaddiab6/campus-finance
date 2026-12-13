@@ -1,20 +1,17 @@
 // Shared roles and user accounts
-export type UserRole =
-  | 'student'
-  | 'accounting'
-  | 'admin'
-  | 'cafeteria-staff';
+export type UserRole = 'student' | 'accounting' | 'admin' | 'cafeteria-staff';
 
 export interface User {
   id: string;
   fullName: string;
+  username?: string | null;
   email: string;
   role: UserRole;
   profileImage?: string;
 }
 
 // Student fees and invoices
-export type InvoiceStatus = 'paid' | 'unpaid';
+export type InvoiceStatus = 'paid' | 'unpaid' | 'cancelled';
 export type InvoiceType = 'tuition' | 'meal-plan';
 
 export interface Invoice {
@@ -25,6 +22,12 @@ export interface Invoice {
   amount: number;
   dueDate: string;
   status: InvoiceStatus;
+  protected?: boolean;
+  canEdit?: boolean;
+  canCancel?: boolean;
+  canPay?: boolean;
+  legacyPaid?: boolean;
+  payment?: import('./payment.models').PaymentRecord | null;
 }
 
 // Student digital wallet
@@ -34,7 +37,7 @@ export interface Wallet {
   balance: number;
 }
 
-export type TransactionType = 'top-up' | 'purchase';
+export type TransactionType = 'top-up' | 'purchase' | 'refund';
 
 export interface WalletTransaction {
   id: string;
@@ -57,16 +60,12 @@ export interface FoodItem {
 
 export interface OrderItem {
   foodItemId: string;
+  name?: string;
   quantity: number;
   unitPrice: number;
 }
 
-export type OrderStatus =
-  | 'pending'
-  | 'preparing'
-  | 'ready'
-  | 'completed'
-  | 'cancelled';
+export type OrderStatus = 'pending' | 'preparing' | 'ready' | 'completed' | 'cancelled';
 
 export interface FoodOrder {
   id: string;
@@ -92,7 +91,19 @@ export interface MealSubscription {
   mealPlanId: string;
   startDate: string;
   endDate: string;
-  invoiceId: string;
+  invoiceId: string | null;
+  payment?: MealPlanPayment | null;
+  plan?: MealPlan | null;
+  status?: 'active' | 'cancelled' | 'expired';
+}
+
+export interface MealPlanPayment {
+  transactionId: string;
+  walletId: string;
+  amount: number;
+  currency: 'EGP';
+  method: 'wallet';
+  paidAt: string;
 }
 
 // Cafeteria employees and payroll

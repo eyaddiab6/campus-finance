@@ -11,6 +11,9 @@
   @if (message) {
     <p class="feedback success" role="status">{{ message }}</p>
   }
+  @if (loading || catalogLoading) {
+    <p role="status">Loading cafeteria details...</p>
+  }
 
   <div class="store-layout">
     <section class="catalog-section" aria-labelledby="catalog-title">
@@ -27,10 +30,7 @@
 
         <label class="category-field">
           <span>Category</span>
-          <select
-            [value]="selectedCategory"
-            (change)="setCategory($any($event.target).value)"
-          >
+          <select [value]="selectedCategory" (change)="setCategory($any($event.target).value)">
             @for (category of categories; track category) {
               <option [value]="category">{{ category }}</option>
             }
@@ -43,7 +43,7 @@
           <h2 id="catalog-title">Menu</h2>
           <p>Fresh picks from the campus cafeteria</p>
         </div>
-        <span class="item-count">{{ filteredItems.length }} items</span>
+        <span class="item-count">{{ catalogMeta.total }} matching items</span>
       </div>
 
       @if (filteredItems.length === 0) {
@@ -72,7 +72,11 @@
                 <div class="product-actions">
                   @if (item.available) {
                     <span class="availability available">Available</span>
-                    <button type="button" (click)="addItem(item)">
+                    <button
+                      type="button"
+                      [disabled]="loading || cartBusy || checkoutInProgress"
+                      (click)="addItem(item)"
+                    >
                       Add to cart
                     </button>
                   } @else {
@@ -85,73 +89,61 @@
           }
         </div>
       }
+      <nav aria-label="Menu pages">
+        <button
+          type="button"
+          [disabled]="catalogLoading || catalogMeta.current_page <= 1"
+          (click)="changeCatalogPage(catalogMeta.current_page - 1)"
+        >
+          Previous menu
+        </button>
+        <span>Page {{ catalogMeta.current_page }} of {{ catalogMeta.last_page }}</span>
+        <button
+          type="button"
+          [disabled]="catalogLoading || catalogMeta.current_page >= catalogMeta.last_page"
+          (click)="changeCatalogPage(catalogMeta.current_page + 1)"
+        >
+          Next menu
+        </button>
+      </nav>
     </section>
 
-    <aside class="cart-panel" aria-labelledby="cart-title">
-      <div class="cart-heading">
-        <div>
-          <p class="eyebrow">YOUR ORDER</p>
-          <h2 id="cart-title">Shopping cart</h2>
-        </div>
-        <span class="cart-count">{{ cart.length }}</span>
-      </div>
-
-      @if (cart.length === 0) {
-        <div class="cart-empty">
-          <p>Your cart is empty</p>
-          <span>Add an item from the menu to get started.</span>
-        </div>
-      } @else {
-        <ul class="cart-list">
-          @for (line of cart; track line.foodItem.id) {
-            <li class="cart-line">
-              <div class="cart-line-info">
-                <strong>{{ line.foodItem.name }}</strong>
-                <span>
-                  {{ line.foodItem.price | currency: 'EGP' : 'symbol' : '1.2-2' }}
-                  each
-                </span>
-              </div>
-
-              <div class="quantity-control">
-                <label [for]="'quantity-' + line.foodItem.id">Qty</label>
-                <input
-                  [id]="'quantity-' + line.foodItem.id"
-                  type="number"
-                  min="1"
-                  step="1"
-                  [value]="line.quantity"
-                  (change)="
-                    changeQuantity(
-                      line.foodItem.id,
-                      $any($event.target).valueAsNumber
-                    )
-                  "
-                />
-              </div>
-
-              <button
-                class="remove-button"
-                type="button"
-                (click)="removeItem(line.foodItem.id)"
-                [attr.aria-label]="'Remove ' + line.foodItem.name + ' from cart'"
-              >
-                Remove
-              </button>
-            </li>
-          }
-        </ul>
-
-        <div class="cart-total">
-          <span>Total</span>
-          <strong>{{ cartTotal | currency: 'EGP' : 'symbol' : '1.2-2' }}</strong>
-        </div>
-
-        <button class="checkout-button" type="button" (click)="checkout()">
-          Checkout with wallet
-        </button>
-        <p class="checkout-note">Payment will be deducted from your demo wallet.</p>
-      }
-    </aside>
+<app-food-cart [cart]="cart" [cartTotal]="cartTotal" [busy]="loading || cartBusy || checkoutInProgress" [checkoutInProgress]="checkoutInProgress" (quantityChanged)="changeQuantity($event.id, $event.quantity)" (removed)="removeItem($event)" (checkoutRequested)="checkout()" />
   </div>
+  <section class="orders-history" aria-labelledby="orders-title">
+    <h2 id="orders-title">Your food orders</h2>
+    @if (ordersLoading) {
+      <p role="status">Loading orders...</p>
+    }
+    @if (orders.length === 0) {
+      <p>No orders yet.</p>
+    }
+    <nav aria-label="Food order pages">
+      <button
+        type="button"
+        [disabled]="ordersLoading || orderMeta.current_page <= 1"
+        (click)="changeOrderPage(orderMeta.current_page - 1)"
+      >
+        Previous orders
+      </button>
+      <span
+        >Page {{ orderMeta.current_page }} of {{ orderMeta.last_page }} ·
+        {{ orderMeta.total }} orders</span
+      >
+      <button
+        type="button"
+        [disabled]="ordersLoading || orderMeta.current_page >= orderMeta.last_page"
+        (click)="changeOrderPage(orderMeta.current_page + 1)"
+      >
+        Next orders
+      </button>
+    </nav>
+    @for (order of orders; track order.id) {
+      <article>
+        <strong>Order {{ order.id }}</strong
+        ><span>{{ order.status | titlecase }}</span
+        ><span>{{ order.totalAmount | currency: 'EGP' : 'symbol' : '1.2-2' }}</span>
+      </article>
+    }
+  </section>
 </main>

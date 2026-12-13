@@ -25,13 +25,17 @@
       <p>Total spent</p>
       <strong>{{ spent | currency: 'EGP' : 'symbol' : '1.2-2' }}</strong>
     </article>
+    <article class="summary-card">
+      <p>Spent this week</p>
+      <strong>{{ weeklySpent | currency: 'EGP' : 'symbol' : '1.2-2' }}</strong>
+    </article>
   </section>
 
   <section class="content-grid">
     <section class="panel top-up-panel" aria-labelledby="top-up-title">
       <h2 id="top-up-title">Add funds</h2>
       <p class="panel-description">
-        Add demo funds to your wallet for this session.
+        Add demo funds to your wallet. The transaction is stored on the server.
       </p>
 
       <form (ngSubmit)="addFunds()" novalidate>
@@ -39,8 +43,9 @@
         <input
           id="top-up-amount"
           type="number"
-          min="1"
-          step="1"
+          min="0.01"
+          max="100000"
+          step="0.01"
           [formControl]="topUpAmount"
           placeholder="e.g. 200"
           aria-describedby="amount-help amount-error"
@@ -56,7 +61,9 @@
           <p class="feedback success" role="status">{{ message }}</p>
         }
 
-        <button type="submit">Add funds</button>
+        <button type="submit" [disabled]="topUpInProgress">
+          {{ topUpInProgress ? 'Adding funds…' : 'Add funds' }}
+        </button>
       </form>
     </section>
 
@@ -68,7 +75,27 @@
         </div>
       </div>
 
-      @if (transactions.length === 0) {
+      <div class="transaction-filters" aria-label="Filter transactions">
+        <label>From <input type="date" [disabled]="historyLoading" [(ngModel)]="dateFrom" /></label>
+        <label>To <input type="date" [disabled]="historyLoading" [(ngModel)]="dateTo" /></label>
+        <label
+          >Type
+          <select [(ngModel)]="transactionType" [disabled]="historyLoading">
+            <option value="">All transactions</option>
+            <option value="top-up">Top-ups</option>
+            <option value="purchase">Purchases</option>
+            <option value="refund">Refunds</option>
+          </select>
+        </label>
+        <button type="button" [disabled]="historyLoading" (click)="applyFilters()">
+          Apply filters
+        </button>
+      </div>
+
+      @if (historyLoading) {
+        <p role="status">Loading wallet transactions...</p>
+      }
+      @if (transactions.length === 0 && !historyLoading) {
         <div class="empty-state">
           <p>No transactions yet</p>
           <span>Your wallet activity will appear here.</span>
@@ -92,6 +119,11 @@
             </li>
           }
         </ul>
+        @if (transactionPage < lastTransactionPage) {
+          <button type="button" [disabled]="historyLoading" (click)="loadMoreTransactions()">
+            Load older transactions
+          </button>
+        }
       }
     </section>
   </section>

@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, roleGuard } from './core/guards/auth.guard';
+import { authGuard, roleGuard, guestGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
   // Shared / Eyad
@@ -11,12 +11,14 @@ export const routes: Routes = [
   },
   {
     path: 'login',
+    canActivate: [guestGuard],
     title: 'Login',
     loadComponent: () =>
       import('./features/auth/login/login').then(m => m.Login),
   },
   {
     path: 'signup',
+    canActivate: [guestGuard],
     title: 'Signup',
     loadComponent: () =>
       import('./features/auth/signup/signup').then(m => m.Signup),

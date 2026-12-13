@@ -13,8 +13,14 @@
   }
 
   <p class="demo-note">
-    Demo activation only. Plan activation does not create an invoice or charge
-    your wallet while billing integration is pending.
+    Meal plans are paid immediately from your wallet. Add demo funds on the Wallet page if needed.
+  </p>
+  <p class="demo-note" aria-live="polite">
+    @if (walletBalance !== null) {
+      Wallet balance: {{ walletBalance | currency: 'EGP' : 'symbol' : '1.2-2' }}
+    } @else {
+      {{ loading ? 'Loading wallet balance...' : 'Wallet balance is currently unavailable.' }}
+    }
   </p>
 
   @if (currentSubscription && currentPlan) {
@@ -35,7 +41,7 @@
     <div class="section-heading">
       <div>
         <h2 id="plans-title">Available plans</h2>
-        <p>Plan activation is available for the demo student account.</p>
+        <p>Choose a plan and pay using your available wallet balance.</p>
       </div>
     </div>
 
@@ -53,8 +59,7 @@
 
           <h3>{{ plan.name }}</h3>
           <p class="plan-description">
-            {{ plan.mealsIncluded }} meals included over
-            {{ plan.durationDays }} days.
+            {{ plan.mealsIncluded }} meals included over {{ plan.durationDays }} days.
           </p>
 
           <p class="plan-price">
@@ -64,15 +69,19 @@
 
           <button
             type="button"
-            [disabled]="!!currentSubscription"
+            [disabled]="
+              loading || paymentInProgress || cancellationInProgress || !!currentSubscription
+            "
             (click)="activate(plan)"
           >
-            @if (currentSubscription?.mealPlanId === plan.id) {
+            @if (paymentInProgress) {
+              Processing wallet payment...
+            } @else if (currentSubscription?.mealPlanId === plan.id) {
               Active plan
             } @else if (currentSubscription) {
               Another plan is active
             } @else {
-              Activate demo plan
+              Pay with wallet
             }
           </button>
         </article>
@@ -81,10 +90,16 @@
   </section>
 
   <section class="history-section" aria-labelledby="history-title">
+    @if (historyLoading) {
+      <p role="status">Loading subscription history...</p>
+    }
     <div class="section-heading">
       <div>
         <h2 id="history-title">Subscription history</h2>
-        <p>Your meal plan activations for this demo account.</p>
+        <p>
+          Your subscriptions and wallet payments. Cancellation does not automatically refund a
+          payment.
+        </p>
       </div>
     </div>
 
@@ -103,15 +118,80 @@
                 {{ subscription.startDate | date: 'mediumDate' }}
                 – {{ subscription.endDate | date: 'mediumDate' }}
               </span>
+              @if (subscription.payment; as payment) {
+                <span
+                  >Paid {{ payment.amount | currency: 'EGP' : 'symbol' : '1.2-2' }} with wallet on
+                  {{ payment.paidAt | date: 'mediumDate' }}</span
+                >
+              }
             </div>
             @if (currentSubscription?.id === subscription.id) {
               <span class="status-pill">Active</span>
             } @else {
-              <span class="status-pill ended">Ended</span>
+              <span class="status-pill ended">{{
+                subscription.status || 'Ended' | titlecase
+              }}</span>
+            }
+            @if (subscription.status === 'active') {
+              <button
+                type="button"
+                [disabled]="paymentInProgress || cancellationInProgress"
+                (click)="cancel(subscription)"
+              >
+                Cancel
+              </button>
             }
           </li>
         }
       </ul>
     }
+    <nav aria-label="Subscription history pages">
+      <button
+        type="button"
+        [disabled]="
+          loading ||
+          historyLoading ||
+          paymentInProgress ||
+          cancellationInProgress ||
+          historyMeta.current_page <= 1
+        "
+        (click)="changeHistoryPage(historyMeta.current_page - 1)"
+      >
+        Previous subscriptions
+      </button>
+      <span
+        >Page {{ historyMeta.current_page }} of {{ historyMeta.last_page }} ·
+        {{ historyMeta.total }} subscriptions</span
+      >
+      <button
+        type="button"
+        [disabled]="
+          loading ||
+          historyLoading ||
+          paymentInProgress ||
+          cancellationInProgress ||
+          historyMeta.current_page >= historyMeta.last_page
+        "
+        (click)="changeHistoryPage(historyMeta.current_page + 1)"
+      >
+        Next subscriptions
+      </button>
+    </nav>
+  </section>
+  <section class="history-section" aria-labelledby="wallet-activity-title">
+    <div class="section-heading"><h2 id="wallet-activity-title">Recent wallet activity</h2></div>
+    <ul class="history-list">
+      @for (transaction of walletTransactions.slice(0, 3); track transaction.id) {
+        <li>
+          <div>
+            <strong>{{ transaction.description }}</strong
+            ><span>{{ transaction.date | date: 'medium' }}</span>
+          </div>
+          <span>{{ transaction.amount | currency: 'EGP' : 'symbol' : '1.2-2' }}</span>
+        </li>
+      } @empty {
+        <li>No wallet activity to display.</li>
+      }
+    </ul>
   </section>
 </main>

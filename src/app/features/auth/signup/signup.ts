@@ -1,6 +1,10 @@
 import { Component, inject, signal } from '@angular/core';
 import {
-  FormBuilder, ReactiveFormsModule, Validators, AbstractControl, ValidationErrors
+  FormBuilder,
+  ReactiveFormsModule,
+  Validators,
+  AbstractControl,
+  ValidationErrors,
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Auth } from '../../../core/services/auth';
@@ -8,7 +12,8 @@ import { SignupProfileService } from '../../../core/services/signup-profile.serv
 
 function passwordsMatch(control: AbstractControl): ValidationErrors | null {
   return control.get('password')?.value === control.get('confirmPassword')?.value
-    ? null : { passwordMismatch: true };
+    ? null
+    : { passwordMismatch: true };
 }
 
 @Component({
@@ -29,7 +34,7 @@ export class Signup {
 
   readonly signupForm = this.fb.nonNullable.group(
     {
-      username: ['', [Validators.required, Validators.pattern(/^[A-Za-z0-9_]{3,20}$/)]],
+      username: ['', [Validators.required, Validators.pattern(/^[A-Za-z0-9_-]{3,32}$/)]],
       fullName: ['', [Validators.required, Validators.minLength(3)]],
       email: ['', [Validators.required, Validators.email]],
       password: ['', [Validators.required, Validators.minLength(8)]],
@@ -38,14 +43,17 @@ export class Signup {
       cardLast4: ['', [Validators.pattern(/^\d{4}$/)]],
       preferences: ['regular'],
     },
-    { validators: passwordsMatch }
+    { validators: passwordsMatch },
   );
 
   onPictureSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.item(0);
     this.errorMessage.set('');
-    if (!file) { this.avatarPreview.set(''); return; }
+    if (!file) {
+      this.avatarPreview.set('');
+      return;
+    }
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 200_000) {
       input.value = '';
       this.avatarPreview.set('');
@@ -65,29 +73,30 @@ export class Signup {
     reader.readAsDataURL(file);
   }
 
-  onSubmit(): void {
+  async onSubmit(): Promise<void> {
+    if (this.isSubmitting()) return;
     this.errorMessage.set('');
     if (this.signupForm.invalid) {
       this.signupForm.markAllAsTouched();
       return;
     }
     this.isSubmitting.set(true);
-    const { username, fullName, email, password, cardLast4, preferences } = this.signupForm.getRawValue();
-    const result = this.auth.register(fullName, email, password);
+    const { username, fullName, email, password, cardLast4, preferences } =
+      this.signupForm.getRawValue();
+    const result = await this.auth.register(username, fullName, email, password, preferences);
     this.isSubmitting.set(false);
     if (!result.success) {
       this.errorMessage.set(result.message);
       return;
     }
     const saved = this.signupProfile.save({
-      username, pictureDataUrl: this.avatarPreview(), cardLast4,
+      username,
+      pictureDataUrl: this.avatarPreview(),
+      cardLast4,
       foodPreference: preferences,
     });
-    if (!saved) {
-      this.auth.logout();
-      this.errorMessage.set('Demo profile could not be saved. Check browser storage and try again.');
-      return;
-    }
+    if (!saved)
+      this.errorMessage.set('Account created. Optional local preferences could not be saved.');
     void this.router.navigateByUrl('/profile');
   }
 }

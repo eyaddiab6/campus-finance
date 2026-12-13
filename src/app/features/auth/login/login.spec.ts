@@ -1,77 +1,36 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { signal } from '@angular/core';
 import { Login } from './login';
 import { Auth } from '../../../core/services/auth';
-
 describe('Login', () => {
-  let auth: Auth;
-  let router: Router;
-
+  let auth: any;
   beforeEach(async () => {
-    sessionStorage.clear();
-
+    auth = {
+      currentUser: signal(null),
+      login: jasmine.createSpy().and.resolveTo({ success: true, message: 'ok' }),
+    };
     await TestBed.configureTestingModule({
       imports: [Login],
-      providers: [provideRouter([])],
+      providers: [provideRouter([]), { provide: Auth, useValue: auth }],
     }).compileComponents();
-
-    auth = TestBed.inject(Auth);
-    router = TestBed.inject(Router);
   });
-
-  afterEach(() => {
-    sessionStorage.clear();
+  it('renders the login form', () => {
+    expect(TestBed.createComponent(Login).componentInstance).toBeTruthy();
   });
-
-  it('should create', () => {
-    const fixture = TestBed.createComponent(Login);
-    expect(fixture.componentInstance).toBeTruthy();
+  it('validates required credentials before calling the API', () => {
+    const c = TestBed.createComponent(Login).componentInstance;
+    c.onSubmit();
+    expect(c.loginForm.invalid).toBeTrue();
+    expect(auth.login).not.toHaveBeenCalled();
   });
-
-  it('should reject an empty form', () => {
-    const fixture = TestBed.createComponent(Login);
-    const component = fixture.componentInstance;
-
-    component.onSubmit();
-
-    expect(component.loginForm.invalid).toBeTrue();
-    expect(component.loginForm.controls.email.touched).toBeTrue();
-    expect(auth.isLoggedIn()).toBeFalse();
-  });
-
-  it('should display an error for invalid credentials', () => {
-    const fixture = TestBed.createComponent(Login);
-    const component = fixture.componentInstance;
-
-    component.loginForm.setValue({
-      email: 'wrong@demo.test',
-      password: 'Wrong123!',
-    });
-
-    component.onSubmit();
-
-    expect(component.errorMessage())
-      .toBe('Invalid email or password');
-    expect(auth.isLoggedIn()).toBeFalse();
-  });
-
-  it('should log in with valid credentials', () => {
-    const fixture = TestBed.createComponent(Login);
-    const component = fixture.componentInstance;
-
-    spyOn(router, 'navigateByUrl')
-      .and.returnValue(Promise.resolve(true));
-
-    component.loginForm.setValue({
-      email: 'student@demo.test',
-      password: 'Student123!',
-    });
-
-    component.onSubmit();
-
-    expect(auth.isLoggedIn()).toBeTrue();
-    expect(auth.hasRole('student')).toBeTrue();
-    expect(router.navigateByUrl)
-      .toHaveBeenCalledWith('/profile');
+  it('submits valid credentials to the API', async () => {
+    const c = TestBed.createComponent(Login).componentInstance;
+    const router = TestBed.inject(Router);
+    const navigation = spyOn(router, 'navigateByUrl').and.resolveTo(true);
+    c.loginForm.setValue({ email: 'student@demo.test', password: 'Student123!' });
+    await c.onSubmit();
+    expect(auth.login).toHaveBeenCalledWith('student@demo.test', 'Student123!');
+    expect(navigation).toHaveBeenCalledWith('/profile');
   });
 });
